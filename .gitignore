@@ -28,3 +28,7 @@ extraction_scores.json
 
 # axe-core is copied into frontend/public only for local accessibility audits.
 frontend/public/axe.min.js
+
+# Demo video: the recording, its working files and the video stay local; the script is committed
+demo/*
+!demo/record_demo.py
