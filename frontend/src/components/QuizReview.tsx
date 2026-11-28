@@ -259,9 +259,10 @@ function QuestionCard({ n, points, item, busy, onApprove, onReplace, onSaved }: 
         <ItemView item={item} showKey />
         <p className={`answer-note ${blocked ? "check" : failed.length + warned.length ? "check" : "ok"}`}>
           {blocked
-            ? "This one needs a change before it can be approved: " + failed.map((s) => s.detail).join(" ")
+            ? "This one needs a change before it can be approved. "
+              + failed.map((s) => s.plain || s.detail).join(" ")
             : failed.length + warned.length
-              ? "Please check this answer: " + [...failed, ...warned].map((s) => s.detail).join(" ")
+              ? [...failed, ...warned].map((s) => s.plain || s.detail).join(" ")
               : "Answer checked independently and it agrees."}
         </p>
       </div>
@@ -282,6 +283,9 @@ function QuestionCard({ n, points, item, busy, onApprove, onReplace, onSaved }: 
             {item.week_no ? ` · week ${item.week_no}` : ""} · {item.bloom_level} · {item.difficulty}
             <br />
             {item.model} · {item.prompt_version}
+            {[...failed, ...warned].map((s) => (
+              <div key={s.check} style={{ marginTop: 4 }}>{s.label}: {s.detail}</div>
+            ))}
           </div>
         </details>
       </div>

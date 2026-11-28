@@ -215,7 +215,10 @@ export interface QualityScore {
   label: string;
   outcome: "pass" | "warn" | "fail" | "skipped";
   score: number | null;
+  /** The raw check text, for "Details for the team". */
   detail: string;
+  /** The same finding in a teacher's words; empty when there is nothing to act on. */
+  plain: string;
   hard: boolean;
 }
 

@@ -151,7 +151,16 @@ function LinkCard({ ln, forms, sections, grading, run, busy, reload }: {
             const d = diff[f.id];
             return (
               <tr key={f.id}>
-                <th>{f.assessment_name} · version {f.version_label}</th>
+                <th>
+                  {f.assessment_name} · version {f.version_label}
+                  {forms.some((o: any) => o.id !== f.id && o.assessment_name === f.assessment_name
+                    && o.version_label === f.version_label) && (
+                    <div className="small muted">
+                      {f.items?.length ?? 0} question{(f.items?.length ?? 0) === 1 ? "" : "s"}
+                      {f.created_at ? ` · made ${fmtDate(f.created_at)}` : ""}
+                    </div>
+                  )}
+                </th>
                 <td>
                   {col ? col.column_name : <span className="muted">none yet</span>}
                   {!col && cols && (

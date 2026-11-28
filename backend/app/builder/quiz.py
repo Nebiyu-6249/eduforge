@@ -98,17 +98,29 @@ def start(db: Session, cv: CourseVersion, me: Faculty, *, assessment_name: str |
     return form
 
 
-def _next_label(db: Session, cv_id: int, name: str) -> str:
-    """A, then B, then C: a second paper for the same row is a new version."""
+LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def free_labels(db: Session, cv_id: int, name: str, count: int = 1) -> list[str]:
+    """The next free version letters for one assessment.
+
+    A, then B, then C: a second paper for the same syllabus row is a new
+    version, never a second "Version A". Both ways of making a paper (the
+    four-step flow and the builder) come through here, so they cannot disagree.
+    """
     from sqlalchemy import select as _select
 
     used = set(db.scalars(_select(AssessmentForm.version_label)
                           .where(AssessmentForm.course_version_id == cv_id,
                                  AssessmentForm.assessment_name == name)).all())
-    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
-        if letter not in used:
-            return letter
-    return "A"
+    out = [letter for letter in LETTERS if letter not in used][:count]
+    while len(out) < count:  # more than 26 versions of one assessment
+        out.append(LETTERS[len(out) % 26])
+    return out
+
+
+def _next_label(db: Session, cv_id: int, name: str) -> str:
+    return free_labels(db, cv_id, name, 1)[0]
 
 
 def write(db: Session, form: AssessmentForm, cv: CourseVersion, me: Faculty, *, mix: list[MixPart],
@@ -186,5 +198,5 @@ def _gaps(made: list[tuple[MixPart, list[Item]]]) -> list[dict]:
     return out
 
 
-__all__ = ["DEFAULT_POINTS", "MAX_QUESTIONS", "MixPart", "check_request", "create", "parse_mix",
-           "start", "write"]
+__all__ = ["DEFAULT_POINTS", "MAX_QUESTIONS", "MixPart", "check_request", "create", "free_labels",
+           "parse_mix", "start", "write"]

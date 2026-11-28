@@ -412,3 +412,50 @@ def check_code(d: Draft) -> list[Check]:
         return [Check("code_tests", "warn", msg + " But the starter code passes them too, so the tests don't tell "
                                                   "a finished answer from an unfinished one.", 0.5)]
     return [Check("code_tests", "pass", msg, 1.0)]
+
+
+# ---- the same check, in a teacher's words -----------------------------------
+#
+# A check's `detail` is written for whoever is debugging the model: it carries
+# the judge's score ("1/5 - claims analyze, reads as Remember.") and its own
+# reasoning. A teacher reading a question before approving it needs one
+# sentence saying what to look at. The raw text stays, under "Details for the
+# team".
+
+_SCORE_PREFIX = re.compile(r"^\s*([0-5])\s*/\s*5\s*[-–—:]\s*")
+_CLAIMS = re.compile(r"claims\s+(\w+),\s*reads as\s+(\w+)\.?\s*", re.I)
+
+_PLAIN_LEAD = {
+    "clo_alignment": "Check the outcome",
+    "bloom_fit": "Check the level",
+    "answer_key": "Check the answer",
+    "duplicate": "Check for a repeat",
+    "skills_fit": "Check the question type",
+    "structure": "Check how it is put together",
+    "week_valid": "Check the week",
+    "clo_exists": "Check the outcome it is tagged to",
+    "schema": "Check how it is put together",
+    "math": "Check the maths",
+    "figure": "Check the figure",
+    "code_tests": "Check the code",
+}
+
+
+def plain_detail(check: str, outcome: str, detail: str) -> str:
+    """One sentence a teacher can act on, or "" when there is nothing to say."""
+    if outcome in {"pass", "skipped"}:
+        return ""
+    text = _SCORE_PREFIX.sub("", (detail or "").strip()).strip()
+    if check == "bloom_fit":
+        m = _CLAIMS.search(text)
+        if m:
+            claimed, observed = m.group(1).lower(), m.group(2).lower()
+            rest = _CLAIMS.sub("", text).strip()
+            sentence = (f"Check the level: the question reads as {observed.capitalize()}, "
+                        f"but its outcome asks for {claimed.capitalize()}.")
+            return f"{sentence} {rest}".strip() if rest else sentence
+    if not text:
+        return ""
+    lead = _PLAIN_LEAD.get(check, "Check this")
+    body = text[0].lower() + text[1:] if text[:1].isupper() and not text[:2].isupper() else text
+    return f"{lead}: {body}"

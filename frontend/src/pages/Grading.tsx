@@ -158,7 +158,16 @@ export default function Grading() {
           <label className="lbl" htmlFor="g-form">Which paper</label>
           <select id="g-form" value={formId ?? ""} onChange={(e) => { setFormId(Number(e.target.value)); setSubId(null); }}>
             {forms.length === 0 && <option value="">No approved paper yet</option>}
-            {forms.map((f) => <option key={f.id} value={f.id}>{f.assessment_name} · version {f.version_label} · {f.items} question{f.items === 1 ? "" : "s"}</option>)}
+            {forms.map((f) => {
+              const twin = forms.some((o: any) => o.id !== f.id && o.assessment_name === f.assessment_name
+                && o.version_label === f.version_label);
+              return (
+                <option key={f.id} value={f.id}>
+                  {f.assessment_name} · version {f.version_label} · {f.items} question{f.items === 1 ? "" : "s"}
+                  {twin && f.created_at ? ` · made ${fmtDate(f.created_at)}` : ""}
+                </option>
+              );
+            })}
           </select>
         </div>
         <div>

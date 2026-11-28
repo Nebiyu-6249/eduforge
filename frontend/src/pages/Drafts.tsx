@@ -415,7 +415,13 @@ function Detail({ item, onChange }: { item: DraftItem; onChange: (it: DraftItem,
                   <tr key={s.check} className={`chk ${s.outcome}`}>
                     <td style={{ width: 210 }}>{s.label}{s.hard && <span className="small muted"> · must pass</span>}</td>
                     <td style={{ width: 80 }}><span className={`pill ${s.outcome === "pass" ? "locked" : s.outcome === "fail" ? "error" : s.outcome === "warn" ? "warning" : ""}`}>{s.outcome}</span></td>
-                    <td className="small">{s.detail}</td>
+                    <td className="small">
+                      {s.plain || s.detail}
+                      {s.plain && s.plain !== s.detail && (
+                        <details><summary className="small muted">Details for the team</summary>
+                          <div className="small muted">{s.detail}</div></details>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

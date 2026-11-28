@@ -63,6 +63,9 @@ class ScoreOut(BaseModel):
     outcome: str
     score: float | None
     detail: str
+    # The same finding in a teacher's words, empty when there is nothing to
+    # act on. `detail` keeps the raw text for "Details for the team".
+    plain: str
     hard: bool
 
 
@@ -128,7 +131,9 @@ def _out(it: Item) -> ItemOut:
         created_at=it.created_at, updated_at=it.updated_at,
         approved_by=it.approved_by.name if it.approved_by else None, approved_at=it.approved_at,
         scores=[ScoreOut(check=s.check, label=quality.CHECK_LABELS.get(s.check, s.check), outcome=s.outcome,
-                         score=s.score, detail=s.detail, hard=s.check in quality.HARD_CHECKS) for s in it.scores],
+                         score=s.score, detail=s.detail,
+                         plain=quality.plain_detail(s.check, s.outcome, s.detail),
+                         hard=s.check in quality.HARD_CHECKS) for s in it.scores],
         can_approve=it.status in svc.REVIEWABLE and not hard_fail,
         revision_count=len(it.revisions),
         shared=_is_shared(it),

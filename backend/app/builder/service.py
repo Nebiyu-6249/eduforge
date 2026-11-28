@@ -24,7 +24,7 @@ from app.models import (
 )
 from app.services.course_versions import WorkflowError
 
-from . import assemble, blueprint, qti
+from . import assemble, blueprint, qti, quiz
 
 LABELS = "ABCDEFGH"
 
@@ -112,11 +112,16 @@ def build(db: Session, cv: CourseVersion, me: Faculty, bp: dict, versions: int =
     used = recently_used(db, cv, int(bp.get("avoid_used_in_last_terms", 2)))
     taken: set[int] = set()
     forms = []
+    name = bp.get("assessment", "Assessment")
+    # Two papers for the same row used to be called "Version A" twice, which is
+    # confusing on the quiz list, in Marking and on the Blackboard page. Carry
+    # on from the letters already used for this assessment.
+    labels = quiz.free_labels(db, cv.id, name, versions)
     for v in range(versions):
         built = assemble.assemble(bp, items, exclude=set() if allow_overlap else taken, recently_used=used,
                                   allow_reuse=allow_reuse)
-        form = AssessmentForm(course_version_id=cv.id, assessment_name=bp.get("assessment", "Assessment"),
-                              version_label=LABELS[v], section=(sections[v] if sections and v < len(sections) else None),
+        form = AssessmentForm(course_version_id=cv.id, assessment_name=name,
+                              version_label=labels[v], section=(sections[v] if sections and v < len(sections) else None),
                               status="draft", blueprint=bp, gaps=built.gaps + [{"warning": w} for w in built.warnings],
                               created_by_id=me.id)
         db.add(form)

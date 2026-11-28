@@ -79,7 +79,13 @@ def own_cv(db: Session, me: Faculty, cv_id: int) -> CourseVersion:
     if cv is None or cv.faculty_id != me.id:
         raise WorkflowError("Course version not found.", 404)
     if cv.status != "locked":
-        raise WorkflowError("Marking works on the syllabus you have confirmed for the term. This one has been replaced by a newer version: open that one instead.", 409)
+        # Two different situations, and they need different advice. Telling a
+        # teacher their syllabus "has been replaced" when they simply have not
+        # confirmed it yet sends them looking for a version that is not there.
+        if cv.status == "superseded":
+            raise WorkflowError("Marking works on the syllabus you have confirmed for the term. This one has "
+                                "been replaced by a newer version: open that one instead.", 409)
+        raise WorkflowError("Confirm this syllabus first. Marking works on confirmed syllabi.", 409)
     return cv
 
 

@@ -130,7 +130,9 @@ export default function ItemView({ item, showKey }: { item: DraftItem; showKey: 
       {b.figure && <FigureView itemId={item.id} figure={b.figure} />}
       {showKey && f && (
         <div className="small muted" style={{ marginTop: 8 }}>
-          <strong>To give back to students</strong> — a nudge: {f.hint} · the explanation: {f.explanation}
+          <strong>To give back to students</strong>
+          {f.hint && <div><b>Hint</b> {f.hint}</div>}
+          {f.explanation && <div><b>Explanation</b> {f.explanation}</div>}
         </div>
       )}
     </div>
