@@ -25,9 +25,17 @@ export interface UploadRow {
   timeLeft: string | null; // words, from the server while reading
   error: string | null;
   link: string | null;     // where the finished file opens (a new syllabus)
+  /** Set when the server held the file back but will take it if asked again. */
+  ask: string | null;
 }
 
-type Sender = (file: File, onProgress: (sent: number, total: number) => void) => Promise<Job>;
+export interface SendOptions {
+  /** Send it even though the server warned about it. */
+  anyway?: boolean;
+}
+
+type Sender = (file: File, onProgress: (sent: number, total: number) => void,
+               opts: SendOptions) => Promise<Job>;
 
 const PARALLEL = 3;
 const UNSENT_KEY = "eduforge.unsent-uploads";
@@ -65,7 +73,7 @@ export function enqueue(scope: string, list: File[], send: Sender, onSettled?: (
     const tooBig = maxBytes !== undefined && file.size > maxBytes;
     rows.push({
       id, scope, name: file.name, size: file.size, phase: tooBig ? "failed" : "waiting", sent: 0, started: null,
-      jobId: null, jobProgress: 0, timeLeft: null, link: null,
+      jobId: null, jobProgress: 0, timeLeft: null, link: null, ask: null,
       error: tooBig ? `This file is larger than ${Math.round(maxBytes! / 1048576)} MB, the most one upload can be.` : null,
     });
     if (!tooBig) files.set(id, { file, send, onSettled });
@@ -88,9 +96,13 @@ export function clearFinished(scope: string) {
 /** A file rejected before sending (too large) cannot be retried as it is. */
 export const canRetry = (id: number) => files.has(id);
 
-export function retry(id: number) {
+const overrides = new Set<number>();
+
+export function retry(id: number, opts: SendOptions = {}) {
   if (!files.has(id)) return;
-  patch(id, { phase: "waiting", sent: 0, started: null, jobId: null, jobProgress: 0, timeLeft: null, error: null });
+  if (opts.anyway) overrides.add(id);
+  patch(id, { phase: "waiting", sent: 0, started: null, jobId: null, jobProgress: 0, timeLeft: null,
+              error: null, ask: null });
   pump();
 }
 
@@ -108,9 +120,14 @@ async function start(id: number) {
   patch(id, { phase: "uploading", started: Date.now(), sent: 0 });
   let job: Job;
   try {
-    job = await f.send(f.file, (sent) => patch(id, { sent }));
+    job = await f.send(f.file, (sent) => patch(id, { sent }), { anyway: overrides.has(id) });
   } catch (e) {
-    patch(id, { phase: "failed", error: e instanceof ApiError ? e.message : String(e) });
+    const held = e instanceof ApiError && e.canOverride;
+    patch(id, {
+      phase: "failed",
+      error: e instanceof ApiError ? e.message : String(e),
+      ask: held ? "Upload anyway" : null,
+    });
     pump();
     return;
   }

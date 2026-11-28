@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import jobs, storage
+from app import jobs, storage, upload_scan
 from app.audit import record
 from app.auth import current_faculty
 from app.config import get_settings
@@ -120,16 +120,26 @@ def rules():
 
 
 @router.post("/syllabi", response_model=JobOut, status_code=202)
-async def upload_syllabus(file: UploadFile = File(...), db: Session = Depends(get_db),
+async def upload_syllabus(file: UploadFile = File(...), anyway: bool = False, db: Session = Depends(get_db),
                           me: Faculty = Depends(current_faculty)):
     """Store the file now; extraction + validation run as a job (plan 1.9).
-    Poll GET /api/jobs/{id}; its result holds the new course_version_id."""
+    Poll GET /api/jobs/{id}; its result holds the new course_version_id.
+
+    On the public demo, a file that names a university address is held back
+    once with a warning. ``anyway=1`` goes ahead: the person may have a reason,
+    and a tool that only says no gets worked around.
+    """
     limit = get_settings().max_upload_mb * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
         raise HTTPException(413, f"File is larger than {get_settings().max_upload_mb} MB.")
     if not data:
         raise HTTPException(422, "Empty file.")
+    if get_settings().auth_mode == "open" and not anyway:
+        found = upload_scan.university_addresses(file.filename or "", data)
+        if found:
+            raise HTTPException(409, {"message": upload_scan.WARNING, "can_override": True,
+                                      "addresses": found[:3]})
     try:
         sf = svc.store_file(db, me, file.filename or "syllabus", data)
     except UnsupportedFile as e:

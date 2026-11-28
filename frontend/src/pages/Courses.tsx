@@ -67,10 +67,10 @@ export default function Courses({ pick }: Props) {
     const list = Array.from(files ?? []);
     if (!list.length) return;
     setError(null);
-    enqueue("syllabus", list, (file, onProgress) => {
+    enqueue("syllabus", list, (file, onProgress, opts) => {
       const fd = new FormData();
       fd.append("file", file);
-      return uploadWithProgress<Job>("/api/syllabi", fd, onProgress);
+      return uploadWithProgress<Job>(`/api/syllabi${opts.anyway ? "?anyway=1" : ""}`, fd, onProgress);
     }, () => load(), maxMb * 1048576);
     if (input.current) input.current.value = "";
   }

@@ -43,8 +43,15 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public items?: { id?: number; rule_id?: string; message?: string; loc?: string; msg?: string }[],
+    /** The server's own detail object, for answers that offer a choice. */
+    public detail?: Record<string, unknown>,
   ) {
     super(message);
+  }
+
+  /** True when the server held something back but will go ahead if asked. */
+  get canOverride(): boolean {
+    return this.detail?.can_override === true;
   }
 }
 
@@ -99,7 +106,7 @@ export function uploadWithProgress<T>(path: string, fd: FormData,
       if (xhr.status >= 200 && xhr.status < 300) return resolve(data as T);
       const d = data?.detail;
       const msg = typeof d === "string" ? d : d?.message ?? (xhr.status === 413 ? "This file is too large." : `Upload failed (${xhr.status})`);
-      reject(new ApiError(xhr.status, msg));
+      reject(new ApiError(xhr.status, msg, undefined, typeof d === "object" && d ? d : undefined));
     };
     xhr.send(fd);
   });

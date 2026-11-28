@@ -84,7 +84,10 @@ export default function UploadPanel({ scope, title }: { scope: string; title: st
                   </span>
                   <span className="row" style={{ gap: 8 }}>
                     {r.phase === "ready" && r.link && r.link !== here && <Link className="link small" to={r.link}>Open</Link>}
-                    {r.phase === "failed" && canRetry(r.id) && <button className="link small" onClick={() => retry(r.id)}>Try again</button>}
+                    {r.phase === "failed" && r.ask && canRetry(r.id) && (
+                      <button className="link small" onClick={() => retry(r.id, { anyway: true })}>{r.ask}</button>
+                    )}
+                    {r.phase === "failed" && !r.ask && canRetry(r.id) && <button className="link small" onClick={() => retry(r.id)}>Try again</button>}
                     {(r.phase === "failed" || r.phase === "waiting" || r.phase === "ready") && (
                       <button className="link small" onClick={() => remove(r.id)}>Remove</button>
                     )}
