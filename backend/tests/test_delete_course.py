@@ -159,3 +159,30 @@ def test_a_file_shared_with_another_course_is_kept(env, monkeypatch):
     assert client.delete(f"/api/course-versions/{second}", headers=A).status_code == 204
     with Session() as db:
         assert db.get(StoredBlob, key) is None
+
+
+def test_a_course_whose_paper_was_downloaded_can_still_be_deleted(env):
+    """Downloading a paper writes a usage row per question, so the bank knows
+    what has been seen. That row points at the form and may not be empty, so
+    trying to keep it by emptying its form broke the delete with a database
+    error. It goes with the form it records."""
+    from app.models import ItemUsage
+
+    client, Session = env
+    cv = locked(client, STAT100, "pdf")
+    fake({"mcq": {"items": [mcq(stem=f"Seen {i}") for i in range(1, 3)]}})
+    job = client.post(f"/api/course-versions/{cv}/quizzes", headers=A, json={
+        "assessment_name": "Quiz 1", "weeks": [1], "clo_numbers": [1],
+        "mix": [{"type": "mcq", "count": 2}]}).json()
+    form_id = job["result"]["form_id"]
+    for fi in client.get(f"/api/forms/{form_id}", headers=A).json()["items"]:
+        client.post(f"/api/drafts/{fi['item_id']}/action", headers=A, json={"action": "approve"})
+    client.post(f"/api/forms/{form_id}/edit", headers=A, json={"action": "approve"})
+    r = client.post(f"/api/forms/{form_id}/export", headers=A, json={"format": "docx", "part": "paper"})
+    assert r.status_code == 200, r.text
+    with Session() as db:
+        assert _count(db, ItemUsage) == 2
+
+    assert client.delete(f"/api/course-versions/{cv}", headers=A).status_code == 204
+    with Session() as db:
+        assert _count(db, ItemUsage) == 0

@@ -40,9 +40,12 @@ from app.models import (
 )
 from app.services.course_versions import WorkflowError
 
-# (table, column) references that are set to NULL rather than followed.
+# (table, column) references that are set to NULL rather than followed, so the
+# row outlives what it pointed at. Only meaningful for a column that may be
+# NULL; one that may not is deleted instead (see _closure), because emptying it
+# would fail at the database.
 CUT = {("llm_call", "course_version_id"), ("course_version", "parent_version_id"),
-       ("lms_sync", "form_id"), ("item_usage", "form_id")}
+       ("lms_sync", "form_id")}
 # Student records: their presence stops the delete.
 STUDENT_WORK = ("submission", "grade_release", "calibration_set")
 
@@ -78,7 +81,7 @@ def _closure(db: Session, roots: Rows) -> tuple[Rows, Refs, Refs]:
                     links[(t.name, col.name)] |= ids
                     continue
                 rows = {r for (r,) in db.execute(select(t.c.id).where(col.in_(ids)))}
-                if (t.name, col.name) in CUT:
+                if (t.name, col.name) in CUT and col.nullable:
                     cut[(t.name, col.name)] |= rows
                 elif rows:
                     todo.append((t.name, rows))
