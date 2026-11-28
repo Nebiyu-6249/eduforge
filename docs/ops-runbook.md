@@ -27,7 +27,7 @@ Set these as environment variables, or in `backend/.env`, which is git-ignored.
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | University SSO (plan H.1). The redirect URI must be registered with IT and end in `/api/auth/callback`. |
 | `OIDC_ALLOWED_DOMAINS` | e.g. `["aurak.ac.ae"]` |
 | `SESSION_SECRET` | 32+ random bytes; changing it signs everyone out |
-| `COOKIE_SECURE=true`, `FRONTEND_URL`, `CORS_ORIGINS` | Production behind HTTPS |
+| `COOKIE_SECURE=true`, `FRONTEND_URL`, `CORS_ORIGINS` | Production behind HTTPS. `FRONTEND_URL` is where the API sends a browser back after an external sign-in (university SSO, Blackboard OAuth), so it must be the address people actually use. `CORS_ORIGINS` lists every address allowed to call the API: while two front ends are served, both belong in it. |
 | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL` | Model gateway (D10). Providers: `ollama`, `gemini`, `groq`, `openrouter`, `openai_compat` |
 | `LLM_EMBED_MODEL` | Embedding model; empty = built-in local embedder |
 | `LLM_MAX_RPM` | Rate limit per model (free tiers ≈ 5–15) |
@@ -42,6 +42,34 @@ Set these as environment variables, or in `backend/.env`, which is git-ignored.
 | `LMS_MODE` | `off` until IT registers the Blackboard REST application (13.C); `mock` runs against a built-in fake Blackboard (development and demos only); `blackboard` for real |
 | `BLACKBOARD_URL`, `BLACKBOARD_APP_KEY`, `BLACKBOARD_APP_SECRET`, `BLACKBOARD_REDIRECT_URI` | From IT's Learn REST application registration. The redirect URI ends in `/api/lms/callback`. Faculty tokens are encrypted with `IDENTITY_KEY`. |
 | `GRADING_SUGGEST_OFF` | Item types whose suggestions missed the calibration gate, e.g. `["case_study"]`. They stay manual. |
+
+## Where the demo is hosted
+
+| Part | Address | Deployed by |
+|---|---|---|
+| Frontend | https://eduforge-aurak.vercel.app | `cd frontend && npx vercel deploy --prod` |
+| Frontend (old) | https://eduforge-aurak.netlify.app | Not deployed to any more; Netlify refuses new deploys on this account. Its config is kept, and the last build is still served |
+| Backend | https://eduforge-api-muqc.onrender.com | Auto-deploys on every push to `main`; `render deploys create srv-dbnd4e3l550s73esohk0 --wait` forces one |
+
+The Vercel project is **not** connected to the GitHub repository, so a push
+never deploys the frontend by itself. Connect it only if you want that; until
+then the CLI is the only way the frontend changes.
+
+`frontend/vercel.json` holds the single-page rewrite (so a deep link such as
+`/v/2/quiz/6` opens on a refresh) and the cache headers: built assets carry a
+content hash so they are cached for a year, while the page that names them is
+never cached. The backend URL is a production environment variable on the
+project, `VITE_API_URL`, not a committed file:
+
+```
+cd frontend
+npx vercel env ls                     # what is set
+npx vercel env add VITE_API_URL --environment production --value <url>
+```
+
+**Both front ends must be in `CORS_ORIGINS`** while the old Netlify build is
+still being served, or the browser refuses every API call and the app falls
+back to its development sign-in screen.
 
 ## Looking after the public demo
 

@@ -123,7 +123,8 @@ and the answers as CSV.
 
 | Part | Where | Notes |
 |---|---|---|
-| Frontend | https://eduforge-aurak.netlify.app (Netlify) | Built with `VITE_API_URL` set to the backend URL; `public/_redirects` sends every path to the app |
+| Frontend | https://eduforge-aurak.vercel.app (Vercel) | Built with `VITE_API_URL` set to the backend URL; `frontend/vercel.json` sends every path to the app and sets the cache headers |
+| Frontend (old) | https://eduforge-aurak.netlify.app (Netlify) | Still served, but no longer deployed to: Netlify refuses new deploys on this account. Its config is kept so it can be used again |
 | Backend | https://eduforge-api-muqc.onrender.com (Render, free web service, Frankfurt) | Built from `backend/Dockerfile` on every push to `main`. Sleeps after ~15 min idle; the first request then takes about a minute |
 | Database | Render Postgres 16 `eduforge-db` (free) | **The free database expires on 7 Dec 2026.** Upgrade it in Render before then to keep the data |
 
@@ -144,7 +145,7 @@ cd backend && uv run python -m scripts.audit_demo_data
 are described in [`docs/ops-runbook.md`](docs/ops-runbook.md).
 
 Redeploying:
-- **Frontend:** `cd frontend && npx netlify-cli deploy --prod`. The CLI builds the site itself, using `frontend/netlify.toml`, which holds the backend URL (`VITE_API_URL`). If the folder is not linked yet: `npx netlify-cli link --id 8848601d-123d-44fc-89d8-28c7b2461cc7`.
+- **Frontend:** `cd frontend && npx vercel deploy --prod`. Vercel builds the site itself with `npm run build`; the backend URL comes from the `VITE_API_URL` production environment variable on the project, not from a committed file. If the folder is not linked yet: `npx vercel link --yes --project eduforge-aurak --scope nebiyu1`. The GitHub repository is deliberately **not** connected, so a push never deploys the frontend on its own.
 - **Backend:** Render auto-deploys on every push to `main`. `render deploys create srv-dbnd4e3l550s73esohk0 --wait` forces one. A deploy restarts the service, which stops any job in flight, so do not push while a long run (writing a quiz, marking a class) is going on.
 - **Access:** Netlify's team login protection is switched off for this site so anyone with the link can open it. New sites in the team inherit it, so it's on by default.
 

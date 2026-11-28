@@ -1,0 +1,4 @@
+# The Vercel CLI's link to the project, and the short-lived token it downloads.
+.vercel
+.env.local
+.env.*.local
