@@ -42,6 +42,7 @@ export default function Programs({ qa = false }: { qa?: boolean }) {
       {err && <div className="error-box">{err}</div>}
       {cov && (
         <>
+          <div className="scroll-x">
           <table className="grid">
             <thead>
               <tr><th>Course</th>{cov.plos.map((p: any) => <th key={p.number} className="c">PLO {p.number}</th>)}</tr>
@@ -63,6 +64,7 @@ export default function Programs({ qa = false }: { qa?: boolean }) {
               {cov.courses.length === 0 && <tr><td colSpan={cov.plos.length + 1} className="muted">No confirmed syllabuses for this programme{term ? ` in ${term}` : ""}.</td></tr>}
             </tbody>
           </table>
+          </div>
           <p className="small muted">H, M and L are how strongly the course covers it; ✓ = marked “addressed”. Not covered: {cov.uncovered.length ? `programme outcome ${cov.uncovered.join(", ")}` : "none"}.</p>
           <div className="card">
             <h2>How each syllabus words these outcomes</h2>

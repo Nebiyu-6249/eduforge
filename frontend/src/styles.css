@@ -289,7 +289,11 @@ label.lbl, .lbl {
 .stack-tight > * + * { margin-top: var(--s3); }
 .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s5); }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); }
-.scroll-x { overflow-x: auto; }
+/* A box that scrolls sideways so the page never does.
+   `contain: paint` is the part that matters: without it a wide table inside
+   still counts towards the document's own scroll width, and the whole page
+   slides at phone width even though the box scrolls correctly. */
+.scroll-x { overflow-x: auto; contain: paint; }
 ul.tight { margin: var(--s1) 0 0; padding-left: 18px; }
 ul.tight li { margin-bottom: 2px; }
 
@@ -769,6 +773,10 @@ label:focus-within > .button-like { outline: 2px solid var(--brand); outline-off
 @media (max-width: 1200px) { .layout { grid-template-columns: 1fr; } }
 .side-panel { position: sticky; top: calc(var(--top-h) + 8px); max-height: calc(100vh - var(--top-h) - 24px); overflow-y: auto; }
 
+/* A select is as wide as its longest option: a Blackboard course name runs
+   well past a phone screen. */
+select { max-width: 100%; }
+
 /* ---- responsive -------------------------------------------------------- */
 @media (max-width: 1100px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -860,7 +868,7 @@ label:focus-within > .button-like { outline: 2px solid var(--brand); outline-off
 }
 
 /* ---- Quizzes and exams list ------------------------------------------- */
-.card.flush { padding: 0; overflow-x: auto; }
+.card.flush { padding: 0; overflow-x: auto; contain: paint; }
 .card.flush > table.grid { margin: 0; }
 .quiz-list .group-row th, .quiz-list .group-row td {
   background: var(--surface-3); color: var(--heading); font-weight: 600; border-top: 1px solid var(--line-strong);
