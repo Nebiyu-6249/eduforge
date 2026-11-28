@@ -43,6 +43,38 @@ Set these as environment variables, or in `backend/.env`, which is git-ignored.
 | `BLACKBOARD_URL`, `BLACKBOARD_APP_KEY`, `BLACKBOARD_APP_SECRET`, `BLACKBOARD_REDIRECT_URI` | From IT's Learn REST application registration. The redirect URI ends in `/api/lms/callback`. Faculty tokens are encrypted with `IDENTITY_KEY`. |
 | `GRADING_SUGGEST_OFF` | Item types whose suggestions missed the calibration gate, e.g. `["case_study"]`. They stay manual. |
 
+## Looking after the public demo
+
+The hosted prototype has no sign-in, so everything on it can be read and
+downloaded by anyone with the link. Treat it as published.
+
+```
+cd backend
+uv run python -m scripts.audit_demo_data          # what is on the live demo, and what looks real
+uv run python -m scripts.rebuild_demo --dry-run   # what a rebuild would add
+uv run python -m scripts.rebuild_demo             # invented courses, notes, a quiz and a sample class
+```
+
+`audit_demo_data` is read-only. It lists every course version with its
+instructor, source file and materials, flags anything that is not clearly
+invented (a university address, a real-looking name, a file not marked as a
+sample), and says what would go with each course version if it were removed.
+It exits non-zero when it finds something, so it can run in CI against the
+demo.
+
+`rebuild_demo` only adds. Removing is a person's decision, through the app's
+own delete actions: a course from My courses, a quiz from Quizzes and exams, a
+class from Marking. Deleting a course takes its stored file bytes with it
+(`stored_blob`), which `tests/test_delete_course.py` checks.
+
+While `AUTH_MODE=open`, a syllabus that names an `aurak.ac.ae` address is held
+back once at upload with a warning and an "Upload anyway" button. It is a
+warning, not a block: somebody may have a reason, and a tool that only says no
+gets worked around.
+
+**Do not push while a rebuild is running.** Render auto-deploys on every push
+to `main`, which restarts the service and stops whatever job is in flight.
+
 ## Routine tasks
 
 - **Backups:** nightly `pg_dump` plus a copy of `STORAGE_DIR`. Test a restore every term.

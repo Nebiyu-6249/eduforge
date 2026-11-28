@@ -95,6 +95,18 @@ def test_the_audit_tells_invented_people_from_real_ones():
     assert looks_real_name("") is False
 
 
+def test_an_invented_teacher_with_a_sample_address_is_not_a_finding():
+    """A demo course should have a name on it, not be anonymous. What makes a
+    name a worry is having no reserved address beside it to vouch for it."""
+    from scripts.audit_demo_data import has_sample_address, looks_real_name
+
+    assert has_sample_address("noor.rahman@example.edu, Office B-101") is True
+    assert has_sample_address("Lobna.nassar@aurak.ac.ae") is False
+    assert has_sample_address(None) is False
+    # The name alone reads like a person either way; the address decides.
+    assert looks_real_name("Dr. Noor Rahman") is True
+
+
 def test_the_audit_reads_a_sample_file_name_as_a_sample():
     from scripts.audit_demo_data import SAMPLE_FILE
 

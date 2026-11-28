@@ -180,8 +180,26 @@ def settle(base: str, cv_id: int) -> None:
     raise SystemExit(f"course version {cv_id} still has things to check")
 
 
+def existing(base: str, code: str, term: str) -> int | None:
+    """A confirmed version of this course and term that is already there.
+
+    Writing a quiz takes minutes, and anything can interrupt it: the free
+    backend restarts on every push. Running this again should carry on rather
+    than pile up second copies of each course.
+    """
+    for v in call(base, "GET", "/api/course-versions") or []:
+        if v.get("course_code") == code and v.get("term") == term and v.get("status") == "locked":
+            return int(v["id"])
+    return None
+
+
 def build_course(base: str, spec: dict, filename: str, name: str, address: str, dry: bool) -> int:
     code = spec["code"]
+    if not dry:
+        already = existing(base, code, spec["term"])
+        if already is not None:
+            print(f"  {code}: already there as course version {already}")
+            return already
     print(f"  {code}: uploading {filename} ({name}, {address})")
     if dry:
         return 0
@@ -196,7 +214,13 @@ def build_course(base: str, spec: dict, filename: str, name: str, address: str, 
 
 
 def add_notes(base: str, cv_id: int, dry: bool) -> None:
+    have: set[str] = set()
+    if not dry:
+        have = {m["filename"] for m in (call(base, "GET", f"/api/course-versions/{cv_id}/materials") or [])}
     for title, filename, text in NOTES:
+        if filename in have:
+            print(f"      material: {filename} already there")
+            continue
         print(f"      material: {filename}")
         if dry:
             continue
@@ -211,6 +235,16 @@ def make_quiz(base: str, cv_id: int, dry: bool) -> int | None:
     if dry:
         print("      quiz: 3 multiple-choice and 2 short-answer, written by the model")
         return None
+    ready = [f for f in call(base, "GET", f"/api/course-versions/{cv_id}/forms") or []
+             if f["status"] == "approved"]
+    if ready:
+        print(f"      quiz: already there, {ready[0]['assessment_name']} version {ready[0]['version_label']}")
+        return int(ready[0]["id"])
+    # A paper left half-written by a restart is cleared out rather than kept.
+    for f in call(base, "GET", f"/api/course-versions/{cv_id}/forms") or []:
+        if f["status"] in {"writing", "failed"} or (f["status"] == "draft" and f.get("error")):
+            print(f"      removing an unfinished {f['assessment_name']} version {f['version_label']}")
+            call(base, "DELETE", f"/api/forms/{f['id']}")
     options = call(base, "GET", f"/api/course-versions/{cv_id}/quiz-options")
     choice = next((c for c in options["choices"] if c["name"].lower().startswith("quiz")), options["choices"][0])
     print(f"      quiz: {choice['name']}, 3 multiple-choice and 2 short-answer")
@@ -233,7 +267,13 @@ def sample_class(base: str, cv_id: int, form_id: int, dry: bool) -> None:
     print("      sample class of 30 students")
     if dry:
         return
-    section = call(base, "POST", f"/api/grading/course-versions/{cv_id}/sections", {"label": "S1"})
+    there = [s for s in call(base, "GET", f"/api/grading/course-versions/{cv_id}/sections") or []
+             if not s["calibration"]]
+    if there and there[0]["students"]:
+        print(f"      class {there[0]['label']} already has {there[0]['students']} students")
+        return
+    section = there[0] if there else call(base, "POST", f"/api/grading/course-versions/{cv_id}/sections",
+                                          {"label": "S1"})
     out = call(base, "POST", f"/api/grading/forms/{form_id}/sections/{section['id']}/sample-class", None)
     wait(base, out["job"], "marking the sample class")
     print(f"      {out['students']} students, {out['submissions']} answer sheets")

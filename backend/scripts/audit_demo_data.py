@@ -78,6 +78,13 @@ def looks_real_address(text: str | None, real_domains: list[str]) -> str | None:
     return None
 
 
+def has_sample_address(text: str | None) -> bool:
+    """Does this carry an address reserved for examples?"""
+    if not text:
+        return False
+    return any(a.split("@")[-1].lower() in SAMPLE_DOMAINS for a in re.findall(r"[\w.+-]+@[\w.-]+\.\w+", text))
+
+
 def looks_real_name(name: str | None) -> bool:
     if not name or not name.strip():
         return False
@@ -116,8 +123,13 @@ def audit(base: str, real_domains: list[str]) -> dict:
         address = looks_real_address(contact, real_domains) or looks_real_address(name, real_domains)
         if address:
             problems.append(f"instructor address {address} is not a sample address")
-        if looks_real_name(name):
-            problems.append(f"instructor name {name!r} looks like a real person")
+        # A name that reads like a person is what a good demo has: the courses
+        # are invented, not anonymous. What makes a name a worry is having no
+        # reserved address beside it to vouch for it.
+        vouched = has_sample_address(contact) or has_sample_address(name)
+        if looks_real_name(name) and not vouched:
+            problems.append(f"instructor name {name!r} looks like a real person, "
+                            f"and no sample address says otherwise")
         if looks_real_address(filename, real_domains) or (filename and not SAMPLE_FILE.search(filename)):
             problems.append(f"file name {filename!r} is not marked as a sample")
         for m in materials:

@@ -12,7 +12,11 @@ This file is for the team. It tracks each task in the plan (section 14) against 
 | 👥 | Needs people or university approvals, not code |
 
 **Audit date:** 2026-11-06, after the plan replaced HANDOFF.md as the reference.
-**Last update:** 2026-11-08, after the first-sight pass (dashboard with a KPI row, bar chart,
+**Last update:** 2026-11-28, after the live-demo pass: real AURAK material removed from the public
+prototype and replaced with invented courses, Blackboard made to survive a restart, team metrics brought
+from about nine seconds to under one, and the smaller things a walk through the live site found.
+
+Previous: 2026-11-08, after the first-sight pass (dashboard with a KPI row, bar chart,
 term readiness and next assessment; one four-step "Create a quiz or exam" flow; "Things to check"
 rewritten in plain words with one-click fixes; a thirty-student grading demo; the glossary enforced
 across the UI, the exports, the edit log and the API's error messages).
@@ -197,3 +201,23 @@ run (SQLite, open mode, demo seed) and checked again in the browser afterwards.
 | Smaller | Sidebar labels never repeat ("All questions", "Marking (all courses)" vs the course's own pages); phone header, breadcrumb and steppers fit; the dashboard's "approved" bars count questions approved before approval dates were stored |
 
 Checked: 204 backend tests, 5 frontend tests, ruff, mypy, tsc, eslint, build; axe-core on 12 screens at 1440 px and 390 px, 0 violations; no page-level horizontal scroll at 390 px.
+
+---
+
+## The public demo (round 4, 2026-11-28)
+
+The hosted prototype has no sign-in, so everything on it is published. On
+28 November it held two real AURAK syllabuses, with the instructors' names,
+university addresses and office hours, and nine of one instructor's lecture
+PDFs. They were removed, and the demo was rebuilt from invented courses.
+
+| Task | Status |
+|---|---|
+| Know what is on it | `backend/scripts/audit_demo_data.py` reads the live API and flags anything that is not clearly invented: a university address, a real-looking name, a file not marked as a sample. It also says what would go with each course version. Read-only, and exits non-zero on a finding, so it can run in CI |
+| Keep real material off it | While `AUTH_MODE=open`, a syllabus naming an `aurak.ac.ae` address is held back once at upload with a plain warning and an "Upload anyway" button. A warning, not a block |
+| Remove what is there | Through the app's own delete actions. Deleting a course takes its stored file bytes with it; a class can now be removed too, which it could not before, so a course with any class on it was undeletable |
+| Put it back | `backend/scripts/rebuild_demo.py` drives the API like a teacher: three synthetic syllabuses with invented instructors, sample lecture notes, a quiz written by the model and approved, and the sample class. Resumable |
+| Blackboard in mock mode | Recovers when a restart wipes the in-memory sandbox, and seeds any syllabus confirmed since the last connect. A real Blackboard refresh failure drops the token and asks the teacher to connect again, in plain words |
+| Team metrics speed | About 9.6 seconds to under 1 on the live data. Each item is measured once, from bulk loads; a test counts the queries |
+| Words a teacher reads | Checks are offered as one sentence with the raw text under "Details for the team"; feedback is split into Hint and Explanation; a second paper for one assessment gets the next letter; Marking tells "not confirmed yet" from "superseded" |
+

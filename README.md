@@ -132,9 +132,20 @@ Prototype settings on Render:
 - `STORAGE_BACKEND=db`: uploads live in Postgres, because the free disk is wiped on restart.
 - Grading Assist is on, with rubric suggestions through Gemini, and the Blackboard connection runs in mock mode. A banner asks users for sample syllabi and made-up student data only.
 
+**Everything on it is published.** There is no sign-in, so any syllabus, slide
+or question uploaded to it can be read and downloaded by anyone with the link.
+Keep it to invented courses, and check that it has stayed that way:
+
+```bash
+cd backend && uv run python -m scripts.audit_demo_data
+```
+
+`scripts/rebuild_demo.py` puts the demo back from synthetic syllabuses. Both
+are described in [`docs/ops-runbook.md`](docs/ops-runbook.md).
+
 Redeploying:
-- **Frontend:** run `cd frontend && npx netlify-cli deploy --prod --site eduforge-aurak`. The CLI builds the site itself, using `frontend/netlify.toml`, which holds the backend URL (`VITE_API_URL`).
-- **Backend:** Render reads the public GitHub repo but gets no push notifications, so trigger each deploy yourself with `render deploys create srv-dbnd4e3l550s73esohk0 --wait`, or from the Render dashboard.
+- **Frontend:** `cd frontend && npx netlify-cli deploy --prod`. The CLI builds the site itself, using `frontend/netlify.toml`, which holds the backend URL (`VITE_API_URL`). If the folder is not linked yet: `npx netlify-cli link --id 8848601d-123d-44fc-89d8-28c7b2461cc7`.
+- **Backend:** Render auto-deploys on every push to `main`. `render deploys create srv-dbnd4e3l550s73esohk0 --wait` forces one. A deploy restarts the service, which stops any job in flight, so do not push while a long run (writing a quiz, marking a class) is going on.
 - **Access:** Netlify's team login protection is switched off for this site so anyone with the link can open it. New sites in the team inherit it, so it's on by default.
 
 ## Run it locally (no Docker needed)
