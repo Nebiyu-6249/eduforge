@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 from app import jobs
 from app.api.schemas import JobOut, job_out, time_left_words
 from app.audit import record
-from app.auth import current_faculty, current_viewer
+from app.auth import current_faculty, current_person_or_viewer, current_viewer
 from app.builder import program
 from app.builder import service as svc
 from app.config import get_settings
@@ -418,13 +419,60 @@ def list_programs(db: Session = Depends(get_db), me: Faculty = Depends(current_f
     return program.programs(db)
 
 
+@router.get("/terms")
+def list_terms(db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
+    """The terms that actually have a confirmed syllabus, newest first."""
+    from app.builder import reports
+
+    return reports.terms(db)
+
+
 @router.get("/programs/{program_id}/coverage")
 def program_coverage(program_id: int, term: str | None = None, db: Session = Depends(get_db),
                      me: Faculty = Depends(current_faculty)):
+    """The coverage grid, with enough in each cell for it to explain itself."""
+    from app.builder import reports
+
     try:
-        return program.coverage(db, program_id, term)
+        return reports.program_detail(db, program_id, term)
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
+
+
+@router.get("/course-versions/{cv_id}/question-coverage")
+def question_coverage(cv_id: int, db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
+    """Approved questions by learning outcome and by week, with the gaps named."""
+    from app.builder import reports
+
+    return reports.question_coverage(db, _cv(db, me, cv_id))
+
+
+class CoverageExport(BaseModel):
+    format: Literal["csv", "pdf"] = "csv"
+    term: str | None = None
+
+
+@router.post("/programs/{program_id}/coverage/export")
+def export_coverage(program_id: int, body: CoverageExport, db: Session = Depends(get_db),
+                    me: Faculty = Depends(current_person_or_viewer)):
+    """The coverage a program coordinator hands to an accreditation review."""
+    from app.builder import reports
+
+    try:
+        cov = reports.program_detail(db, program_id, body.term)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    name = re.sub(r"[^A-Za-z0-9]+", "_", f"{cov['program']}_{body.term or 'all_terms'}_coverage").strip("_")
+    if body.format == "pdf":
+        data, mime, ext = reports.coverage_pdf(cov), "application/pdf", "pdf"
+    else:
+        data, mime, ext = reports.coverage_csv(cov), "text/csv; charset=utf-8", "csv"
+    record(db, me, "coverage_export", {"program_id": program_id, "program": cov["program"],
+                                       "term": body.term, "format": body.format,
+                                       "courses": len(cov["courses"])})
+    db.commit()
+    return Response(content=data, media_type=mime,
+                    headers={"Content-Disposition": f'attachment; filename="{name}.{ext}"'})
 
 
 @router.get("/qa/programs")
@@ -432,11 +480,20 @@ def qa_programs(db: Session = Depends(get_db), viewer: Faculty = Depends(current
     return program.programs(db)
 
 
+@router.get("/qa/terms")
+def qa_terms(db: Session = Depends(get_db), viewer: Faculty = Depends(current_viewer)):
+    from app.builder import reports
+
+    return reports.terms(db)
+
+
 @router.get("/qa/programs/{program_id}/coverage")
 def qa_coverage(program_id: int, term: str | None = None, db: Session = Depends(get_db),
                 viewer: Faculty = Depends(current_viewer)):
+    from app.builder import reports
+
     try:
-        return program.coverage(db, program_id, term)
+        return reports.program_detail(db, program_id, term)
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
 

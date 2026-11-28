@@ -7,13 +7,14 @@ import zipfile
 from xml.etree import ElementTree as ET
 
 from docx import Document
+from sqlalchemy import select
 
 from app.config import get_settings
 from app.llm.factory import set_provider_override
 from app.llm.gateway import FakeProvider
 from tests.synth.specs import STAT100
 from tests.test_api_workflow import A, B
-from tests.test_drafts import drafts_post, fake, judge, locked, mcq
+from tests.test_drafts import drafts_post, fake, gen, judge, locked, mcq
 
 STEMS = [
     ("Which statistic is the middle value of an ordered data set?", 1, 3),
@@ -226,3 +227,80 @@ def test_program_coverage_and_qa_viewer(env, monkeypatch):
     assert client.get(f"/api/course-versions/{cv}", headers=qa).status_code == 403
     assert client.get("/api/auth/whoami", headers=qa).json()["role"] == "viewer"
     assert client.get("/api/qa/programs", headers=A).status_code == 403  # faculty aren't QA viewers
+
+
+# --------------------------------------------------------------------------- #
+# Reports (round 4, phase B)
+# --------------------------------------------------------------------------- #
+
+def test_a_coverage_cell_carries_enough_to_explain_itself(env):
+    """Clicking a cell has to answer "why does it say that?" without another
+    round trip: which learning outcomes map to it, how strongly, and which
+    assessments measure them."""
+    client, _ = env
+    locked(client, STAT100)
+    ge = next(p for p in client.get("/api/programs", headers=A).json() if p["name"] == "General Education")
+    cov = client.get(f"/api/programs/{ge['id']}/coverage", headers=A, params={"term": "Fall 2026"}).json()
+
+    cell = cov["courses"][0]["cells"]["2"]
+    assert cell["strength"] == "high" and cell["strength_word"] == "Strongly"
+    assert cell["outcomes"] and all(o["text"] for o in cell["outcomes"])
+    assert all("weight_pct" in o for o in cell["outcomes"])
+    assert cell["assessments"] and all(a["name"] for a in cell["assessments"])
+    assert isinstance(cell["addressed"], bool)
+    assert cell["program_outcome_text"]
+
+    # A total per program outcome, and the terms that actually exist.
+    total = next(t for t in cov["totals"] if t["number"] == 2)
+    assert total["courses"] == 1 and total["strongest"] == "high" and total["strongest_word"] == "Strongly"
+    assert cov["terms"] == ["Fall 2026"]
+    assert client.get("/api/terms", headers=A).json() == ["Fall 2026"]
+
+
+def test_question_coverage_names_the_outcomes_and_weeks_with_nothing_written(env):
+    client, _ = env
+    cv = locked(client, STAT100)
+    fake({"mcq": {"items": [mcq(stem="Only question", clo=1, week=2)]}})
+    it = gen(client, cv, count=1).json()["items"][0]
+    client.post(f"/api/drafts/{it['id']}/action", headers=A, json={"action": "approve"})
+
+    qc = client.get(f"/api/course-versions/{cv}/question-coverage", headers=A).json()
+    assert qc["approved"] == 1
+    one = next(o for o in qc["outcomes"] if o["number"] == 1)
+    assert one["questions"] == 1 and one["text"]
+    assert one["levels"] and one["types"] == [{"type": "mcq", "count": 1}]
+    # Everything else is still empty, and says so rather than being left out.
+    assert 2 in qc["gaps"]["outcomes"] and len(qc["outcomes"]) == 5
+    assert qc["weeks"] and any(w["questions"] == 0 for w in qc["weeks"])
+
+
+def test_coverage_downloads_as_a_csv_and_a_pdf_and_is_recorded(env, monkeypatch):
+    from app.models import AuditEvent
+
+    client, Session = env
+    locked(client, STAT100)
+    ge = next(p for p in client.get("/api/programs", headers=A).json() if p["name"] == "General Education")
+
+    r = client.post(f"/api/programs/{ge['id']}/coverage/export", headers=A,
+                    json={"format": "csv", "term": "Fall 2026"})
+    assert r.status_code == 200 and "coverage.csv" in r.headers["content-disposition"]
+    text = r.content.decode("utf-8-sig")
+    assert "Program coverage: General Education" in text
+    assert "STAT 100" in text and "Not covered by any course" in text
+    assert "programme" not in text.lower()
+
+    p = client.post(f"/api/programs/{ge['id']}/coverage/export", headers=A,
+                    json={"format": "pdf", "term": "Fall 2026"})
+    assert p.status_code == 200 and p.content[:4] == b"%PDF"
+    assert "coverage.pdf" in p.headers["content-disposition"]
+
+    with Session() as db:
+        ev = db.scalar(select(AuditEvent).where(AuditEvent.action == "coverage_export"))
+        assert ev is not None and ev.detail["program"] == "General Education"
+
+    # A read-only viewer may take the same file; it holds no question content.
+    qa = {"X-Dev-User": "qa.office@example.edu"}
+    monkeypatch.setattr(get_settings(), "qa_viewer_emails", [qa["X-Dev-User"]])
+    assert client.post(f"/api/programs/{ge['id']}/coverage/export", headers=qa,
+                       json={"format": "csv"}).status_code == 200
+    assert client.get("/api/qa/terms", headers=qa).json() == ["Fall 2026"]

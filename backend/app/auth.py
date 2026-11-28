@@ -103,6 +103,20 @@ def current_viewer(
     return me
 
 
+def current_person_or_viewer(
+    request: Request,
+    db: Session = Depends(get_db),
+    x_dev_user: str | None = Header(default=None),
+    x_dev_name: str | None = Header(default=None),
+) -> Faculty:
+    """Anyone signed in, teacher or read-only viewer.
+
+    For the few things both may do, such as downloading the program coverage a
+    review asks for. What each may see is still decided by the route.
+    """
+    return current_person(request, db, x_dev_user, x_dev_name)
+
+
 def current_person(request: Request, db: Session, x_dev_user: str | None, x_dev_name: str | None) -> Faculty:
     """Whoever is signed in (faculty or QA viewer)."""
     s = get_settings()
