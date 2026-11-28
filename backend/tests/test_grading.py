@@ -405,3 +405,36 @@ def test_a_course_with_students_answers_is_kept(env, on):
     r = client.delete(f"/api/course-versions/{cv}", headers=A)
     assert r.status_code == 409 and "answers or marks" in r.json()["detail"]
     assert client.get(f"/api/course-versions/{cv}", headers=A).status_code == 200
+
+
+def test_a_class_can_be_removed_and_then_the_course_can_go(env, on):
+    """A course with any class on it refused to be deleted, and there was no
+    way to take the class off, so the teacher was stuck: the sample class could
+    be added but never removed. Removing it takes its students, their answers
+    and their marks, and says what will go before it happens."""
+    from sqlalchemy import func, select
+
+    from app.models import AuditEvent, Student, Submission
+
+    client, Session = env
+    cv, sec, form_id, _items = _setup(env)
+    client.post(f"/api/grading/forms/{form_id}/sections/{sec}/submissions", headers=A,
+                files={"file": ("answers.csv", _csv([["20231234", "Mariam Al Hashimi", "A", "2", "x", ""]]),
+                                "text/csv")})
+
+    before = client.get(f"/api/grading/sections/{sec}/what-goes", headers=A).json()
+    assert before["students"] >= 1 and before["answer_sheets"] == 1 and before["marks"] >= 1
+
+    assert client.delete(f"/api/course-versions/{cv}", headers=A).status_code == 409
+
+    assert client.delete(f"/api/grading/sections/{sec}", headers=B).status_code == 404  # not someone else's
+    assert client.delete(f"/api/grading/sections/{sec}", headers=A).status_code == 204
+    assert client.get(f"/api/grading/course-versions/{cv}/sections", headers=A).json() == []
+
+    with Session() as db:
+        assert db.scalar(select(func.count()).select_from(Student).where(Student.section_id == sec)) == 0
+        assert db.scalar(select(func.count()).select_from(Submission)) == 0
+        ev = db.scalar(select(AuditEvent).where(AuditEvent.action == "section_deleted"))
+        assert ev is not None and ev.detail["label"] == "S1"
+
+    assert client.delete(f"/api/course-versions/{cv}", headers=A).status_code == 204

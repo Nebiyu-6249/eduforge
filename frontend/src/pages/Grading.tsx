@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Icon from "../components/Icon";
 import { useParams } from "react-router-dom";
 import { api, ApiError, waitJob } from "../api";
+import BinButton from "../components/BinButton";
 import { announceJob } from "../components/Activity";
 import { fmtDate } from "../components/util";
 import type { Job, VersionDetail } from "../types";
@@ -186,7 +187,8 @@ export default function Grading() {
 
       <StepCard n={1} title="Add your students" at={at} done={haveStudents}
         summary={section ? `${section.students} student${section.students === 1 ? "" : "s"} in ${section.label}` : "No class yet"}>
-        <SectionsCard cv={cv} sections={sections} reload={loadSections} run={run} busy={busy} />
+        <SectionsCard cv={cv} sections={sections} reload={loadSections} run={run} busy={busy}
+          onRemoved={() => { setSectionId(null); setSubId(null); loadGrid(); }} onError={setErr} />
       </StepCard>
 
       <StepCard n={2} title="Add their answers" at={at} done={haveAnswers}
@@ -403,7 +405,34 @@ function ScaleCard({ cv, run, busy }: { cv: number; run: Run; busy: boolean }) {
   );
 }
 
-function SectionsCard({ cv, sections, reload, run, busy }: { cv: number; sections: any[]; reload: () => void; run: Run; busy: boolean }) {
+/** Remove one class, saying what goes with it first. */
+function RemoveClass({ section, onDone, onError }: {
+  section: any; onDone: () => void; onError: (m: string) => void;
+}) {
+  return (
+    <BinButton
+      label={`Remove class ${section.label}`}
+      question={`Remove class ${section.label}? Its students, their answers and their marks go with it. This cannot be undone.`}
+      remove={async () => {
+        const goes = await api.sectionWhatGoes(section.id);
+        if (goes.answer_sheets > 0 || goes.releases > 0) {
+          const parts = [`${goes.students} student${goes.students === 1 ? "" : "s"}`,
+                         `${goes.answer_sheets} answer sheet${goes.answer_sheets === 1 ? "" : "s"}`,
+                         `${goes.marks} mark${goes.marks === 1 ? "" : "s"}`];
+          if (goes.releases > 0) parts.push(`${goes.releases} release${goes.releases === 1 ? "" : "s"} already sent out`);
+          if (!confirm(`This removes ${parts.join(", ")}. Carry on?`)) return;
+        }
+        await api.deleteSection(section.id);
+      }}
+      onDone={onDone}
+      onError={onError} />
+  );
+}
+
+function SectionsCard({ cv, sections, reload, run, busy, onRemoved, onError }: {
+  cv: number; sections: any[]; reload: () => void; run: Run; busy: boolean;
+  onRemoved: () => void; onError: (m: string) => void;
+}) {
   const [label, setLabel] = useState("");
   const [shown, setShown] = useState<Record<number, any[]>>({});
   return (
@@ -413,7 +442,7 @@ function SectionsCard({ cv, sections, reload, run, busy }: { cv: number; section
         rest of EduForge only ever sees a code name. Each time you reveal who is who, that is recorded.</p>
       <div className="scroll-x">
       <table className="grid">
-        <thead><tr><th>Class</th><th>Students</th><th>Class list</th><th>Who is who</th></tr></thead>
+        <thead><tr><th>Class</th><th>Students</th><th>Class list</th><th>Who is who</th><th /></tr></thead>
         <tbody>
           {sections.filter((s) => !s.calibration).map((s) => (
             <tr key={s.id}>
@@ -437,6 +466,7 @@ function SectionsCard({ cv, sections, reload, run, busy }: { cv: number; section
                   </button>
                 )}
               </td>
+              <td><RemoveClass section={s} onDone={() => { reload(); onRemoved(); }} onError={onError} /></td>
             </tr>
           ))}
         </tbody>

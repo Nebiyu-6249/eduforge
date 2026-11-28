@@ -140,6 +140,29 @@ def add_section(cv_id: int, body: SectionIn, db: Session = Depends(get_db), me: 
     return _section_out(db, s)
 
 
+@router.get("/sections/{section_id}/what-goes")
+def section_what_goes(section_id: int, db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
+    """What removing this class would take with it, said before it happens."""
+    from app.services.delete_course import what_goes_with_section
+
+    s = _run(db, lambda d: svc.own_section(d, me, section_id))
+    return what_goes_with_section(db, s)
+
+
+@router.delete("/sections/{section_id}", status_code=204)
+def remove_section(section_id: int, db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
+    """Remove one class and everything belonging to it.
+
+    Without this a teacher who tried the sample class could not take it off
+    again, and a course with any class on it could not be deleted at all.
+    """
+    from app.services.delete_course import delete_section
+
+    s = _run(db, lambda d: svc.own_section(d, me, section_id))
+    _run(db, lambda d: delete_section(d, s, me))
+    db.commit()
+
+
 @router.post("/sections/{section_id}/roster")
 async def upload_roster(section_id: int, file: UploadFile = File(...), db: Session = Depends(get_db),
                         me: Faculty = Depends(current_faculty)):

@@ -131,6 +131,11 @@ export const api = {
     call<{ students: number; submissions: number; job: Job }>(
       "POST", `/api/grading/forms/${formId}/sections/${sectionId}/sample-class`),
   teamMetrics: () => call<unknown>("GET", "/api/team/metrics"),
+  /** What removing a class would take with it, asked before it happens. */
+  sectionWhatGoes: (sectionId: number) =>
+    call<{ students: number; answer_sheets: number; marks: number; releases: number }>(
+      "GET", `/api/grading/sections/${sectionId}/what-goes`),
+  deleteSection: (sectionId: number) => call<void>("DELETE", `/api/grading/sections/${sectionId}`),
   list: () => call<VersionSummary[]>("GET", "/api/course-versions?include_superseded=true"),
   get: (id: number) => call<VersionDetail>("GET", `/api/course-versions/${id}`),
   upload: (file: File) => {

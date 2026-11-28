@@ -34,6 +34,7 @@ from app.models import (
     Faculty,
     Job,
     Material,
+    Section,
     SourceFile,
     StoredBlob,
 )
@@ -198,4 +199,50 @@ def _tidy_files(db: Session, file_ids: set[int]) -> None:
                     path.unlink()
 
 
-__all__ = ["delete_course"]
+__all__ = ["delete_course", "delete_section", "what_goes_with_section"]
+
+
+def delete_section(db: Session, section: Section, me: Faculty) -> dict:
+    """Remove one class: its students, their answers, marks and feedback.
+
+    A teacher who tried the sample class, or set a class up by mistake, had no
+    way to take it off again, and a course with any class on it could not be
+    deleted either. Marks already sent out are listed in what goes, because a
+    release record is part of what is removed and the teacher should see that
+    before they agree.
+    """
+    doomed, cut, links = _closure(db, {"section": {section.id}})
+    tables = _tables()
+    summary = {"section_id": section.id, "label": section.label,
+               "course_version_id": section.course_version_id,
+               "removed": {t: len(ids) for t, ids in sorted(doomed.items()) if ids}}
+
+    for (tname, col), ids in cut.items():
+        if ids:
+            t = tables[tname]
+            db.execute(update(t).where(t.c.id.in_(ids)).values({col: None}))
+    for name, ids in doomed.items():
+        t = tables[name]
+        for c in t.c:
+            if c.foreign_keys and c.nullable and ids:
+                db.execute(update(t).where(t.c.id.in_(ids)).values({c.name: None}))
+    for (tname, col), ids in links.items():
+        t = tables[tname]
+        db.execute(delete(t).where(t.c[col].in_(ids)))
+    for t in reversed(Base.metadata.sorted_tables):
+        if doomed.get(t.name):
+            db.execute(delete(t).where(t.c.id.in_(doomed[t.name])))
+    db.flush()
+    db.expire_all()
+    record(db, me, "section_deleted", summary)
+    db.flush()
+    return summary
+
+
+def what_goes_with_section(db: Session, section: Section) -> dict:
+    """What deleting this class would take, so the teacher is told first."""
+    doomed, _cut, _links = _closure(db, {"section": {section.id}})
+    return {"students": len(doomed.get("student", set())),
+            "answer_sheets": len(doomed.get("submission", set())),
+            "marks": len(doomed.get("response_score", set())),
+            "releases": len(doomed.get("grade_release", set()))}
