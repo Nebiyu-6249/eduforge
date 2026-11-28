@@ -112,8 +112,11 @@ function Breadcrumbs({ ctx }: { ctx: CourseCtx | null }) {
   if (m) {
     crumbs.push({ to: "/courses", label: "My courses" });
     const sub = m[1] ?? "";
-    const course = ctx ? `${ctx.code ?? "Course"} ${ctx.term ?? ""}`.trim() : "Course";
-    crumbs.push(sub ? { to: `/v/${ctx?.id ?? ""}`, label: course } : { label: course });
+    // Until the course is loaded there is nothing true to say, and the word
+    // "Course" reads like a page that does not exist. Leave the crumb out and
+    // let it appear with the code.
+    const course = ctx?.code ? `${ctx.code} ${ctx.term ?? ""}`.trim() : null;
+    if (course) crumbs.push(sub ? { to: `/v/${ctx?.id ?? ""}`, label: course } : { label: course });
     if (sub && m[2] && sub === "quiz") {
       crumbs.push({ to: `/v/${ctx?.id ?? ""}/quiz`, label: SUBPAGES.quiz });
       crumbs.push({ label: m[2] === "new" ? "New quiz or exam" : "Quiz" });

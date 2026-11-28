@@ -94,7 +94,28 @@ def _token(db: Session, me: Faculty) -> Token:
 
 def session(db: Session, me: Faculty) -> tuple[LmsAdapter, Token, CallLog]:
     log = CallLog()
+    if get_settings().lms_mode == "mock" and _override is None:
+        _heal_mock(db, me)
     return make_adapter(log, lambda t: save_token(db, me, t)), _token(db, me), log
+
+
+def _heal_mock(db: Session, me: Faculty) -> None:
+    """Make the fake Blackboard match the token we have stored.
+
+    The fake lives in the server's memory, so a restart wipes it while the
+    token survives in the database. Rather than failing every call with a
+    sign-in error for a sandbox that was never real, set it up again and store
+    a fresh token before the call goes out.
+    """
+    row = db.get(LmsToken, me.id)
+    if row is None:
+        return  # not connected: the page will offer Connect
+    fb = fake_blackboard.shared()
+    access = identity.decrypt(row.access_enc) or ""
+    refresh = identity.decrypt(row.refresh_enc) or ""
+    if access in fb.tokens or refresh in fb.refresh_tokens:
+        return
+    _reconnect_mock(db, me)
 
 
 def _state_signer() -> URLSafeTimedSerializer:
@@ -140,23 +161,38 @@ def disconnect(db: Session, me: Faculty) -> None:
 
 
 def seed_mock(db: Session, me: Faculty, fb: fake_blackboard.FakeBlackboard) -> str:
-    """Mock mode: a sandbox course per locked course version, a decoy course, three
-    made-up students, and canned attempts that appear on every new column."""
-    found = next((u for u, d in fb.users.items() if (d["contact"] or {}).get("email") == me.email), None)
-    if found:
-        return found
-    inst = fb.add_user(me.email.split("@")[0], me.name, email=me.email)
-    studs = [fb.add_user(f"demo{i}", n, f"2027{i:04d}", f"demo{i}@students.example.edu")
+    """Mock mode: a sandbox course per confirmed syllabus, a decoy course, three
+    made-up students, and canned attempts that appear on every new column.
+
+    Safe to run again. It used to stop as soon as the teacher existed, so a
+    syllabus confirmed after the first connect never got a Blackboard course,
+    and disconnecting and connecting again did not help. Each call now adds
+    whatever is missing and nothing twice.
+    """
+    inst = next((u for u, d in fb.users.items() if (d["contact"] or {}).get("email") == me.email), None)
+    if inst is None:
+        inst = fb.add_user(me.email.split("@")[0], me.name, email=me.email)
+
+    by_name = {f"{d['name']['given']} {d['name']['family']}".strip(): u for u, d in fb.users.items()}
+    studs = [by_name.get(n) or fb.add_user(f"demo{i}", n, f"2027{i:04d}", f"demo{i}@students.example.edu")
              for i, n in enumerate(["Layla Haddad", "Yousef Nasser", "Sara Mansour"], 1)]
-    terms: dict[str, str] = {}
+
+    terms: dict[str, str] = {d["name"]: t for t, d in fb.terms.items()}
+    have = {c["courseId"] for c in fb.courses.values()}
+
+    def ensure_course(course_id: str, name: str, term: str | None) -> None:
+        if course_id in have:
+            return
+        if term and term not in terms:
+            terms[term] = fb.add_term(term)
+        fb.add_course(course_id, name, terms.get(term) if term else None, inst, studs)
+        have.add(course_id)
+
     for cv in db.scalars(select(CourseVersion).where(CourseVersion.faculty_id == me.id, CourseVersion.status == "locked")):
         rec = ExtractedSyllabus.model_validate(cv.record)
         code, term = rec.course.code or "COURSE", cv.term or rec.offering.term or ""
-        if term and term not in terms:
-            terms[term] = fb.add_term(term)
-        fb.add_course(f"{_norm(code)}-{_term_tag(term)}-01", f"{code} {rec.course.title or ''}".strip(),
-                      terms.get(term), inst, studs)
-    fb.add_course("MATH101-F26-01", "MATH 101 Calculus I", fb.add_term("Fall 2026"), inst, studs)
+        ensure_course(f"{_norm(code)}-{_term_tag(term)}-01", f"{code} {rec.course.title or ''}".strip(), term)
+    ensure_course("MATH101-F26-01", "MATH 101 Calculus I", "Fall 2026")
     fb.auto_attempts = [(s, f"Q1: A\nQ2: B\nQ3: The mean uses every value, so extremes pull it. ({i})")
                         for i, s in enumerate(studs, 1)]
     return inst
@@ -191,12 +227,61 @@ def mismatch(code: str | None, term: str | None, c: LmsCourse) -> list[str]:
     return out
 
 
-def courses(db: Session, me: Faculty) -> list[LmsCourse]:
+def _mock_mode() -> bool:
+    return get_settings().lms_mode == "mock" and _override is None
+
+
+def _reconnect_mock(db: Session, me: Faculty) -> None:
+    """Build the fake Blackboard again for this teacher and store a fresh token.
+
+    The fake lives in the server's memory, so a restart wipes it while the
+    stored token survives in the database and points at nothing. Rather than
+    showing the teacher a sign-in error for a sandbox that was never real, the
+    tool quietly sets it up again.
+    """
+    fb = fake_blackboard.shared()
+    uid = seed_mock(db, me, fb)
+    save_token(db, me, make_adapter(CallLog()).exchange_code(fb.authorize(uid)))
+    db.flush()
+
+
+def _forgotten(e: LmsError) -> bool:
+    """Did this fail because the other side has no record of us?"""
+    return e.status in {400, 401} or "invalid_grant" in str(e) or "token is invalid" in str(e)
+
+
+def with_session(db: Session, me: Faculty, call: Callable[[LmsAdapter, Token], Any]) -> Any:
+    """Run one Blackboard call, recovering from a sandbox that forgot us.
+
+    In mock mode a forgotten token is set up again and the call is retried once.
+    In real Blackboard mode a rejected refresh token is dropped, and the teacher
+    is asked to connect again in plain words rather than shown the API's error.
+    """
     ad, tok, _log = session(db, me)
     try:
-        return ad.courses(tok)
+        return call(ad, tok)
     except LmsError as e:
-        raise _wrap(e) from e
+        if not _forgotten(e):
+            raise _wrap(e) from e
+        if _mock_mode():
+            _reconnect_mock(db, me)
+            ad, tok, _log = session(db, me)
+            try:
+                return call(ad, tok)
+            except LmsError as again:
+                raise _wrap(again) from again
+        row = db.get(LmsToken, me.id)
+        if row is not None:
+            db.delete(row)
+            db.flush()
+        raise WorkflowError("Your Blackboard sign-in expired. Connect again.", 401) from e
+
+
+def courses(db: Session, me: Faculty) -> list[LmsCourse]:
+    if _mock_mode():
+        # Pick up any syllabus confirmed since the last connect.
+        seed_mock(db, me, fake_blackboard.shared())
+    return with_session(db, me, lambda ad, tok: ad.courses(tok))
 
 
 def link(db: Session, me: Faculty, cv: CourseVersion, section_id: int | None, lms_course_id: str) -> LmsLink:

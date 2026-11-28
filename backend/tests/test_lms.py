@@ -220,3 +220,55 @@ def test_mock_mode_connects_without_a_browser(env, on, monkeypatch):  # noqa: F8
     assert client.post("/api/lms/connect", headers=A).json()["connected"] is True
     codes = {c["course_id"] for c in client.get("/api/lms/courses", headers=A).json()}
     assert codes == {"STAT100-F26-01", "MATH101-F26-01"}
+
+
+# --------------------------------------------------------------------------- #
+# Mock mode survives a restart, and keeps up with new syllabuses
+# --------------------------------------------------------------------------- #
+
+@pytest.fixture()
+def mock_mode(monkeypatch):
+    """LMS_MODE=mock with a fresh in-memory Blackboard, as a restart leaves it."""
+    import app.lms.fake_blackboard as fbmod
+
+    s = get_settings()
+    monkeypatch.setattr(s, "lms_mode", "mock")
+    monkeypatch.setattr(s, "session_secret", "test-secret-" + "x" * 20)
+    monkeypatch.setattr(s, "identity_key", "Jk8Jk450EQ6BaS-R-aN5mfe8woUwc0HVzJ_P2hrwTxk=")
+    lms.set_adapter_override(None)
+    monkeypatch.setattr(fbmod, "_shared", None)
+    yield fbmod
+    monkeypatch.setattr(fbmod, "_shared", None)
+
+
+def test_mock_blackboard_survives_a_restart(env, mock_mode):
+    """The fake lives in memory; Render restarts wipe it while the token stays
+    in the database. The teacher must not see 'invalid_grant'."""
+    client, _ = env
+    locked(client, STAT100)
+    assert client.post("/api/lms/connect", headers=A).json()["connected"] is True
+    before = {c["course_id"] for c in client.get("/api/lms/courses", headers=A).json()}
+    assert "STAT100-F26-01" in before
+
+    mock_mode._shared = None  # the restart: a new fake, the old token still stored
+
+    r = client.get("/api/lms/courses", headers=A)
+    assert r.status_code == 200, r.text
+    assert {c["course_id"] for c in r.json()} == before
+    assert client.get("/api/lms/status", headers=A).json()["connected"] is True
+
+
+def test_a_syllabus_confirmed_after_connecting_appears_in_the_course_list(env, mock_mode):
+    from tests.synth.specs import CSAI351
+
+    client, _ = env
+    locked(client, STAT100)
+    client.post("/api/lms/connect", headers=A)
+    assert {c["course_id"] for c in client.get("/api/lms/courses", headers=A).json()} == {
+        "STAT100-F26-01", "MATH101-F26-01"}
+
+    locked(client, CSAI351, "docx")  # confirmed after the first connect
+
+    codes = [c["course_id"] for c in client.get("/api/lms/courses", headers=A).json()]
+    assert "CSAI351-F26-01" in codes
+    assert len(codes) == len(set(codes)), "seeding again must not duplicate a course"
