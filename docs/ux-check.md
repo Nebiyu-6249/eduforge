@@ -84,8 +84,7 @@ for the team**.
 - Pressing **Fix** from the overview used to change the route, which threw away
   the "open this assessment" instruction before the dialog could appear. The
   instruction now travels with the navigation.
-- "A program outcome…" became "A programme outcome…", to match the sentence
-  under it.
+- "A program outcome…" was reworded to match the sentence under it.
 
 ## Syllabus — `/v/{id}/syllabus`
 
@@ -96,11 +95,11 @@ for the team**.
 | What happens? | Each field has **Source**, which shows the line it was read from. |
 
 Tabs are named for what they hold: Course details, Learning outcomes,
-Assessments, Weekly plan, Programme outcomes, Coverage, Text from the file,
+Assessments, Weekly plan, Program outcomes, Coverage, Text from the file,
 Changes you made.
 
 **Changed for this check:** every remaining "CLO" and "PLO" in the tables
-became "Outcome" and "Programme outcome", including the mapping grid, the
+became "Outcome" and "Program outcome", including the mapping grid, the
 coverage tables, the chips in the weekly plan and the edit log.
 
 ## Create a quiz or exam — `/v/{id}/quiz/new`
@@ -166,8 +165,8 @@ inside their cards at phone width instead of pushing the page sideways.
 
 | | |
 |---|---|
-| What is this? | "Programme coverage — which programme outcomes each confirmed syllabus covers this term." |
-| What do I do next? | Pick a programme and a term. |
+| What is this? | "Program coverage — which program outcomes each confirmed syllabus covers this term." |
+| What do I do next? | Pick a program and a term. |
 | What happens? | H, M and L are explained under the table, in the same screen. |
 
 **Changed for this check:** the page described itself as "PLO × course … (they

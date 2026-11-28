@@ -26,7 +26,7 @@ On **My courses**, press **Upload a syllabus** and pick the PDF or Word file
 your department approved.
 
 EduForge reads the course code and title, the term, the learning outcomes, the
-assessments and their weights, the weekly plan and the programme-outcome
+assessments and their weights, the weekly plan and the program-outcome
 appendix.
 
 One syllabus per course and term. If you upload a newer file later, the old one

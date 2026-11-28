@@ -392,7 +392,7 @@ export function ProgramsTab({ rec, editable, focus, save }: TabProps) {
             <section className="sect">
               <h3><Field path={`${base}/name`} value={p.name} editable={editable} focus={null} onSave={save} /></h3>
               <table className="grid">
-                <thead><tr><th style={{ width: 70 }}>Number</th><th>Programme outcome</th></tr></thead>
+                <thead><tr><th style={{ width: 70 }}>Number</th><th>Program outcome</th></tr></thead>
                 <tbody>
                   {p.plos.map((x, k) => (
                     <tr key={k}>
@@ -402,10 +402,10 @@ export function ProgramsTab({ rec, editable, focus, save }: TabProps) {
                   ))}
                 </tbody>
               </table>
-              <h3 style={{ margin: "14px 0 6px" }}>Which learning outcome covers which programme outcome</h3>
+              <h3 style={{ margin: "14px 0 6px" }}>Which learning outcome covers which program outcome</h3>
               <table className={`grid ${isUnder(`${base}/clo_plo`, focus) ? "hl" : ""}`}>
                 <thead>
-                  <tr><th>Learning outcome</th>{p.plos.map((x) => <th key={x.number} className="c">Programme outcome {x.number}</th>)}</tr>
+                  <tr><th>Learning outcome</th>{p.plos.map((x) => <th key={x.number} className="c">Program outcome {x.number}</th>)}</tr>
                 </thead>
                 <tbody>
                   {rec.clos.map((c) => (
@@ -415,7 +415,7 @@ export function ProgramsTab({ rec, editable, focus, save }: TabProps) {
                         <td key={x.number} className="c">
                           {editable ? (
                             <select value={strengthOf(c.number, x.number)} onChange={(e) => setStrength(c.number, x.number, e.target.value as Strength | "")}
-                              aria-label={`Outcome ${c.number} to programme outcome ${x.number}`}>
+                              aria-label={`Outcome ${c.number} to program outcome ${x.number}`}>
                               {STRENGTHS.map((s) => <option key={s} value={s}>{s ? s[0].toUpperCase() : "—"}</option>)}
                             </select>
                           ) : (strengthOf(c.number, x.number)[0]?.toUpperCase() ?? "")}
@@ -428,7 +428,7 @@ export function ProgramsTab({ rec, editable, focus, save }: TabProps) {
                     {p.plos.map((x) => (
                       <td key={x.number} className="c">
                         <input type="checkbox" checked={p.abet_addressed.includes(x.number)} disabled={!editable}
-                          onChange={() => toggleAddressed(x.number)} aria-label={`Programme outcome ${x.number} addressed`} />
+                          onChange={() => toggleAddressed(x.number)} aria-label={`Program outcome ${x.number} addressed`} />
                       </td>
                     ))}
                   </tr>
@@ -467,7 +467,7 @@ export function CoverageTab({ cov }: { cov: Coverage | null }) {
         <section className="sect" key={p.name}>
           <h3>{p.name}</h3>
           <table className="grid">
-            <thead><tr><th style={{ width: 70 }}>Number</th><th>Programme outcome</th><th className="c" style={{ width: 130 }}>Learning outcomes</th><th className="c" style={{ width: 90 }}>Addressed</th></tr></thead>
+            <thead><tr><th style={{ width: 70 }}>Number</th><th>Program outcome</th><th className="c" style={{ width: 130 }}>Learning outcomes</th><th className="c" style={{ width: 90 }}>Addressed</th></tr></thead>
             <tbody>
               {p.plos.map((x) => {
                 const clos = Object.entries(p.grid).filter(([, row]) => row[String(x.number)]).map(([c, row]) => `${c}${row[String(x.number)][0].toUpperCase()}`);

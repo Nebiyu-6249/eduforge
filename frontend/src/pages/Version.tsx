@@ -35,7 +35,7 @@ const TABS = [
   ["clos", "Learning outcomes"],
   ["assessments", "Assessments"],
   ["weekly", "Weekly plan"],
-  ["programs", "Programme outcomes"],
+  ["programs", "Program outcomes"],
   ["coverage", "Coverage"],
   ["source", "Text from the file"],
   ["log", "Changes you made"],

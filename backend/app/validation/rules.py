@@ -55,7 +55,7 @@ PLAIN_TITLES = {
     "V4": "Two assessments have the same name",
     "V5": "An assessment lists different learning outcomes in two places",
     "V6": "An assessment has no learning outcome",
-    "V7": "A programme outcome is ticked as covered but no course outcome maps to it",
+    "V7": "A program outcome is ticked as covered but no course outcome maps to it",
     "V8": "An assessment comes before its topic is taught",
     "V9": "An in-class assessment falls on a day with no class",
     "V10": "Template text was left in the syllabus",
@@ -416,20 +416,20 @@ def v7_plo(rec: ExtractedSyllabus, _m: Matching) -> list[Flag]:
                 out.append(Flag("V7", "error",
                                 f"{p.name}: outcome {n} is marked 'addressed', but no CLO maps to PLO {n}.",
                                 key=f"{p.name}:addressed_unmapped:{n}", evidence=[f"{base}/abet_addressed", f"{base}/clo_plo"],
-                                plain=f"For the {p.name} programme, programme outcome {n} is ticked as covered "
+                                plain=f"For the {p.name} program, program outcome {n} is ticked as covered "
                                       f"by this course, but none of the course's learning outcomes maps to it."))
             for n in sorted(mapped - addressed):
                 clos = sorted({link.clo for link in p.clo_plo if link.plo == n})
                 out.append(Flag("V7", "error",
                                 f"{p.name}: CLO(s) {_fmt(clos)} map to PLO {n}, but outcome {n} is not marked 'addressed'.",
                                 key=f"{p.name}:mapped_unaddressed:{n}", evidence=[f"{base}/abet_addressed", f"{base}/clo_plo"],
-                                plain=f"For the {p.name} programme, {_outcomes(clos)} map to programme outcome "
+                                plain=f"For the {p.name} program, {_outcomes(clos)} map to program outcome "
                                       f"{n}, but it is not ticked as covered."))
         elif p.clo_plo:
             out.append(Flag("V7", "info", f"{p.name}: no 'outcomes addressed' table was found, so it can't be "
                                           f"cross-checked against the CLO→PLO mapping.",
                             key=f"{p.name}:no_addressed_table", evidence=[base],
-                            plain=f"The appendix for the {p.name} programme has no 'outcomes addressed' table, "
+                            plain=f"The appendix for the {p.name} program has no 'outcomes addressed' table, "
                                   f"so the mapping below could not be cross-checked."))
         for link in p.clo_plo:
             if clo_nums and link.clo not in clo_nums:
@@ -441,12 +441,12 @@ def v7_plo(rec: ExtractedSyllabus, _m: Matching) -> list[Flag]:
                 out.append(Flag("V7", "error", f"{p.name}: mapping uses PLO {link.plo}, which this program's PLO list "
                                                f"doesn't include.",
                                 key=f"{p.name}:unknown_plo:{link.plo}", evidence=[f"{base}/clo_plo"],
-                                plain=f"The {p.name} appendix maps to programme outcome {link.plo}, which is not "
-                                      f"in that programme's list of outcomes."))
+                                plain=f"The {p.name} appendix maps to program outcome {link.plo}, which is not "
+                                      f"in that program's list of outcomes."))
         if not p.plos:
             out.append(Flag("V7", "warning", f"{p.name}: no PLO list was found in the appendix.",
                             key=f"{p.name}:no_plos", evidence=[base],
-                            plain=f"No list of programme outcomes was found in the {p.name} appendix."))
+                            plain=f"No list of program outcomes was found in the {p.name} appendix."))
 
     # Same CLO→PLO pair, different strength across programs whose PLO wording matches.
     for i, a in enumerate(rec.programs):
@@ -464,7 +464,7 @@ def v7_plo(rec: ExtractedSyllabus, _m: Matching) -> list[Flag]:
                                 f"CLO {link.clo}→PLO {link.plo} is {sa.capitalize()} for {a.name} but "
                                 f"{link.strength.capitalize()} for {b.name}, though PLO {link.plo} has similar wording "
                                 f"in both. Intentional?",
-                                plain=f"Learning outcome {link.clo} is marked {sa} for the {a.name} programme "
+                                plain=f"Learning outcome {link.clo} is marked {sa} for the {a.name} program "
                                       f"and {link.strength} for {b.name}, against outcomes that are worded "
                                       f"almost the same. Check that this is intended.",
                                 key=f"strength:{link.clo}:{link.plo}:{a.name}:{b.name}",
@@ -713,7 +713,7 @@ PLAIN_FIELDS = {
     "/clos": "The list of learning outcomes",
     "/weights": "The assessment weight table",
     "/weekly": "The weekly plan",
-    "/programs": "The appendix with the programme outcomes",
+    "/programs": "The appendix with the program outcomes",
 }
 
 _REQUIRED = [

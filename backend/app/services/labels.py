@@ -39,7 +39,7 @@ FIELD_WORDS = {
     "strength": "strength",
     "abet_addressed": "outcomes marked addressed",
     "clo_plo": "CLO to PLO mapping",
-    "plos": "programme outcomes",
+    "plos": "program outcomes",
     "letter": "letter",
     "min_pct": "minimum %",
     "max_pct": "maximum %",
@@ -69,7 +69,7 @@ TOP_WORDS = {
     "/clos": "Course learning outcomes",
     "/weekly": "Weekly plan",
     "/grading_scale": "Grading scale",
-    "/programs": "Appendix programmes",
+    "/programs": "Appendix programs",
 }
 
 
@@ -194,7 +194,7 @@ def value_text(path: str, value: Any) -> str:
                 bits.append(fmt_clos(value["clo_numbers"]))
             return _clip(" - ".join(bits))
         if keys >= {"clo", "plo"}:
-            return (f"outcome {value['clo']} to programme outcome {value['plo']} "
+            return (f"outcome {value['clo']} to program outcome {value['plo']} "
                     f"({value.get('strength', '?')})")
         if keys >= {"letter", "min_pct"}:
             pts = f", {value['points']:g} points" if value.get("points") is not None else ""
@@ -245,8 +245,8 @@ def _context(rec: dict, tokens: list[str], fallback: Any) -> str | None:
         letter = (row or {}).get("letter") if isinstance(row, dict) else None
         return f"Grading scale - {letter or f'row {int(tokens[1]) + 1}'}"
     if head == "programs" and len(tokens) >= 2:
-        nm = name_of(_at(rec, tokens[:2]), "name") or f"programme {int(tokens[1]) + 1}"
-        base = f"Programme {nm}"
+        nm = name_of(_at(rec, tokens[:2]), "name") or f"program {int(tokens[1]) + 1}"
+        base = f"Program {nm}"
         if len(tokens) >= 4 and tokens[2] == "plos":
             plo = _at(rec, tokens[:4])
             n = (plo or {}).get("number") if isinstance(plo, dict) else None
