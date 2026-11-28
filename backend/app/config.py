@@ -73,6 +73,9 @@ class Settings(BaseSettings):
 
     # The project team (plan 2.11 metrics dashboard is "for the team, not faculty").
     team_emails: list[str] = []
+    # Gate 2 is only met once there is enough evidence to mean anything:
+    # this many approved drafts, as well as the light-edit rate.
+    gate2_min_approved: int = 30
     # Read-only QA/accreditation viewers (plan 3.12): see coverage and syllabi, never items/exams.
     qa_viewer_emails: list[str] = []
 

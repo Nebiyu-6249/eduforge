@@ -773,6 +773,52 @@ label:focus-within > .button-like { outline: 2px solid var(--brand); outline-off
 @media (max-width: 1200px) { .layout { grid-template-columns: 1fr; } }
 .side-panel { position: sticky; top: calc(var(--top-h) + 8px); max-height: calc(100vh - var(--top-h) - 24px); overflow-y: auto; }
 
+/* A label and its control wrap together, so a narrow screen never leaves a
+   label stranded on the line above somebody else's box. */
+.field-inline { display: flex; align-items: center; gap: var(--s2); }
+.field-inline > .lbl { margin: 0; white-space: nowrap; }
+
+/* A chart drawn at its own size, allowed to shrink but never to stretch. */
+svg.bars { max-width: 100%; height: auto; display: block; }
+
+/* ---- reports ------------------------------------------------------------ */
+
+/* A coverage cell is a button, so it can be opened from the keyboard as well
+   as the mouse; it fills its cell so the whole square is the target. */
+.grid.coverage td.cov { padding: 0; }
+.cell-open {
+  display: block; width: 100%; min-height: 38px; padding: 8px 6px;
+  border: none; background: transparent; font: inherit; color: inherit;
+  font-variant-numeric: tabular-nums; cursor: pointer; text-align: center;
+}
+.cell-open:hover { background: var(--surface-2); }
+.cell-open:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+/* Tints of the one brand colour. The letter stays in the cell, so the shade
+   is a second signal and never the only one. */
+.grid.coverage td.s-high { background: #f6dcdf; }
+.grid.coverage td.s-medium { background: #fbeff1; }
+.grid.coverage td.s-low { background: #fdf7f8; }
+.grid.coverage tr.totals th, .grid.coverage tr.totals td {
+  background: var(--surface-3); border-top: 2px solid var(--line-strong); color: var(--muted);
+}
+
+/* The panel a cell opens: beside the table on a desktop, over it on a phone. */
+.side-sheet {
+  position: fixed; top: var(--top-h); right: 0; bottom: 0; width: 420px; max-width: 100%;
+  background: var(--surface); border-left: 1px solid var(--line); box-shadow: var(--shadow-pop);
+  z-index: 35; display: flex; flex-direction: column;
+}
+.side-sheet > header {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3);
+  padding: var(--s4); border-bottom: 1px solid var(--line-soft);
+}
+.side-sheet > header h2 { font-size: 18px; margin: 0; }
+.side-sheet .body { padding: var(--s4); overflow-y: auto; }
+.side-sheet h3 { font-size: 14px; margin: var(--s3) 0 var(--s1); }
+ul.plain { list-style: none; padding: 0; margin: 0; }
+ul.plain > li { padding: var(--s2) 0; border-bottom: 1px solid var(--line-soft); }
+ul.plain > li:last-child { border-bottom: none; }
+
 /* A select is as wide as its longest option: a Blackboard course name runs
    well past a phone screen. */
 select { max-width: 100%; }
@@ -817,6 +863,11 @@ select { max-width: 100%; }
   /* The wordmark goes; the mark alone still says where you are, and the search
      box stops being cut to "Searc". */
   .brand > span:not(.brandmark) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 900px) {
+  /* The cell panel covers the table rather than squeezing beside it. */
+  .side-sheet { width: 100%; top: auto; left: 0; max-height: 80vh; border-left: none;
+                border-top: 1px solid var(--line); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 

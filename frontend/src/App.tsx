@@ -60,8 +60,8 @@ function useCourseCtx(id: number | null): CourseCtx | null {
 }
 
 // --------------------------------------------------------------------------
-function Sidebar({ isTeam, ctx, gradingOn, lmsOn, onNavigate }: {
-  isTeam: boolean; ctx: CourseCtx | null; gradingOn: boolean; lmsOn: boolean; onNavigate: () => void;
+function Sidebar({ ctx, gradingOn, lmsOn, onNavigate }: {
+  ctx: CourseCtx | null; gradingOn: boolean; lmsOn: boolean; onNavigate: () => void;
 }) {
   const confirmed = ctx?.status === "locked" || ctx?.status === "superseded";
   const item = (to: string, icon: string, label: string, opts: { end?: boolean; disabled?: string } = {}) =>
@@ -83,7 +83,6 @@ function Sidebar({ isTeam, ctx, gradingOn, lmsOn, onNavigate }: {
       {item("/questions", "bank", "All questions")}
       {gradingOn && item("/grading", "grading", "Marking (all courses)")}
       {item("/reports", "reports", "Reports")}
-      {isTeam && item("/team/metrics", "metrics", "Team metrics")}
 
       {ctx && (
         <div className="side-course">
@@ -125,7 +124,7 @@ function Breadcrumbs({ ctx }: { ctx: CourseCtx | null }) {
   else if (loc.pathname.startsWith("/questions")) crumbs.push({ label: "All questions" });
   else if (loc.pathname.startsWith("/grading")) crumbs.push({ label: "Marking (all courses)" });
   else if (loc.pathname.startsWith("/reports")) crumbs.push({ label: "Reports" });
-  else if (loc.pathname.startsWith("/team")) crumbs.push({ label: "Team metrics" });
+  else if (loc.pathname.startsWith("/team")) crumbs.push({ label: "Project team: metrics" });
   if (crumbs.length === 1) return null;
 
   return (
@@ -266,7 +265,11 @@ function Bell() {
 }
 
 // --------------------------------------------------------------------------
-function Profile({ user, canSignOut, onSignOut }: { user: DevUser; canSignOut: boolean; onSignOut: () => void }) {
+/* The metrics page is the project team's evidence, not a teacher's screen, so
+   it sits under the profile menu rather than in the main menu beside Reports. */
+function Profile({ user, canSignOut, isTeam, onSignOut }: {
+  user: DevUser; canSignOut: boolean; isTeam: boolean; onSignOut: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const initials = (user.name || user.email).split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
@@ -277,7 +280,7 @@ function Profile({ user, canSignOut, onSignOut }: { user: DevUser; canSignOut: b
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
   }, []);
-  if (!canSignOut) {
+  if (!canSignOut && !isTeam) {
     return (
       <div className="profile">
         <span className="avatar" aria-hidden="true">{initials}</span>
@@ -290,11 +293,22 @@ function Profile({ user, canSignOut, onSignOut }: { user: DevUser; canSignOut: b
       <button className="ghost row" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
         <span className="avatar" aria-hidden="true">{initials}</span>
         <span className="who"><b>{user.name}</b><span>Teacher</span></span>
+        {/* The name and role are hidden at phone width, so the button needs a
+            name of its own that is always there and always read after them. */}
+        <span className="sr-only">Account menu</span>
       </button>
       {open && (
-        <div className="popover" style={{ width: 200 }}>
+        <div className="popover" style={{ width: 230 }}>
           <div className="list">
-            <a href="#sign-out" onClick={(e) => { e.preventDefault(); onSignOut(); }}><strong>Sign out</strong></a>
+            {isTeam && (
+              <Link to="/team/metrics" onClick={() => setOpen(false)}>
+                <strong>Project team: metrics</strong>
+                Evidence that the drafts are good enough for a pilot
+              </Link>
+            )}
+            {canSignOut && (
+              <a href="#sign-out" onClick={(e) => { e.preventDefault(); onSignOut(); }}><strong>Sign out</strong></a>
+            )}
           </div>
         </div>
       )}
@@ -388,9 +402,9 @@ export default function App() {
         <span className="spacer" />
         <Activity />
         <Bell />
-        <Profile user={user} canSignOut={mode !== "open"} onSignOut={signOut} />
+        <Profile user={user} canSignOut={mode !== "open"} isTeam={isTeam} onSignOut={signOut} />
       </header>
-      <Sidebar isTeam={isTeam} ctx={ctx} gradingOn={gradingOn} lmsOn={lmsOn} onNavigate={() => setNavOpen(false)} />
+      <Sidebar ctx={ctx} gradingOn={gradingOn} lmsOn={lmsOn} onNavigate={() => setNavOpen(false)} />
       <div className="scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />
       <div className="content">
         <Breadcrumbs ctx={ctx} />

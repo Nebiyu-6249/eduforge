@@ -407,10 +407,11 @@ def test_team_metrics(env, monkeypatch):
     assert client.get("/api/me", headers=A).json()["is_team"] is True
     m = client.get("/api/team/metrics", headers=A).json()
     o = m["overall"]
-    assert o["drafts"] == 2 and o["approved"] == 2 and o["approval_rate"] == 1.0
+    assert o["drafts"] == 2 and o["approved"] == 2 and o["approval"]["rate"] == 1.0
+    assert o["approval"]["of"] == 2  # every rate carries its sample
     g = m["by_group"][0]
     assert g["type"] == "mcq" and g["course"] == "STAT 100" and g["prompt_version"] == f"generate.mcq@{GEN_PROMPT_VERSION}"
-    assert 0 < o["median_edit_size"] < 0.2 and o["light_edit_rate"] == 1.0
+    assert 0 < o["median_edit_size"] < 0.2 and o["light_edit"]["rate"] == 1.0
 
 
 def test_mcq_bloom_is_capped_at_analyze(env):
@@ -471,7 +472,7 @@ def test_derived_mcq_bloom_drops_to_the_cap(env):
         assert level == "create"
 
 
-def test_team_metrics_runs_a_fixed_number_of_queries(env, monkeypatch):
+def test_team_metrics_does_not_run_more_queries_as_the_data_grows(env, monkeypatch):
     """The page used to take about nine seconds on the live data, because every
     item fetched its own revisions and events and was measured once per
     grouping. Measuring is now done once, from bulk loads, so the query count
@@ -483,10 +484,6 @@ def test_team_metrics_runs_a_fixed_number_of_queries(env, monkeypatch):
 
     client, Session = env
     cv = locked(client, STAT100)
-    fake({"mcq": {"items": [mcq(stem=f"Question number {i}") for i in range(1, 7)]}})
-    made = gen(client, cv, count=6).json()["items"]
-    for it in made:
-        client.post(f"/api/drafts/{it['id']}/action", headers=A, json={"action": "approve"})
     monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
 
     def count_queries(db):
@@ -503,12 +500,109 @@ def test_team_metrics_runs_a_fixed_number_of_queries(env, monkeypatch):
             event.remove(db.bind, "before_cursor_execute", before)
         return n
 
+    def approve(n: int, offset: int) -> None:
+        fake({"mcq": {"items": [mcq(stem=f"Question number {i}") for i in range(offset, offset + n)]}})
+        for it in gen(client, cv, count=n).json()["items"]:
+            client.post(f"/api/drafts/{it['id']}/action", headers=A, json={"action": "approve"})
+
+    approve(4, 1)
     with Session() as db:
-        queries = count_queries(db)
-    # One for the items, one for every revision, one for every event: three.
-    assert queries <= 4, f"metrics.compute ran {queries} queries; it should not grow with the data"
+        few = count_queries(db)
+    approve(8, 100)
+    with Session() as db:
+        many = count_queries(db)
+
+    assert many == few, f"{few} queries for 4 items but {many} for 12: it grows with the data"
 
     m = client.get("/api/team/metrics", headers=A).json()
-    assert m["overall"]["approved"] == 6
+    assert m["overall"]["approved"] == 12
     # Untouched approved drafts count as unedited, not as unmeasurable.
-    assert m["overall"]["light_edit_rate"] == 1.0 and m["overall"]["measured"] == 6
+    assert m["overall"]["light_edit"] == {"rate": 1.0, "of": 12, "n": 12}
+
+
+def test_gate_two_is_not_met_until_there_is_enough_to_judge(env, monkeypatch):
+    """100% of five drafts is not evidence. The gate needs a rate and a
+    minimum number of approved drafts, and says which is missing."""
+    from app.config import get_settings
+
+    client, _ = env
+    cv = locked(client, STAT100)
+    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
+    monkeypatch.setattr(get_settings(), "gate2_min_approved", 6)
+
+    fake({"mcq": {"items": [mcq(stem=f"Only {i}") for i in range(1, 4)]}})
+    for it in gen(client, cv, count=3).json()["items"]:
+        client.post(f"/api/drafts/{it['id']}/action", headers=A, json={"action": "approve"})
+
+    g = client.get("/api/team/metrics", headers=A).json()["gate2"]
+    assert g["met"] is False and g["enough_data"] is False
+    assert g["say"] == "Not enough data yet: 3 of 6 approved drafts needed"
+    assert g["light_edit"]["rate"] == 1.0  # the rate is still shown, just not believed
+
+    fake({"mcq": {"items": [mcq(stem=f"More {i}") for i in range(1, 4)]}})
+    for it in gen(client, cv, count=3).json()["items"]:
+        client.post(f"/api/drafts/{it['id']}/action", headers=A, json={"action": "approve"})
+
+    g = client.get("/api/team/metrics", headers=A).json()["gate2"]
+    assert g["met"] is True and "6 approved drafts" in g["say"]
+
+
+def test_metrics_leave_out_what_the_demo_seed_made(env, monkeypatch):
+    """Seeded drafts were approved by a script, so counting them would make
+    every rate look perfect."""
+    from app.config import get_settings
+    from app.models import Item
+
+    client, Session = env
+    cv = locked(client, STAT100)
+    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
+    fake({"mcq": {"items": [mcq(stem="Written by the model")]}})
+    real = gen(client, cv, count=1).json()["items"][0]
+    client.post(f"/api/drafts/{real['id']}/action", headers=A, json={"action": "approve"})
+
+    with Session() as db:
+        it = db.get(Item, real["id"])
+        db.add(Item(course_version_id=cv, type="mcq", status="approved", clo_ids=[1], week_no=1,
+                    body_json=it.body_json, answer_key_json=it.answer_key_json, grounded=False,
+                    source_chunk_ids=[], model="demo", prompt_version="demo"))
+        db.commit()
+
+    assert client.get("/api/team/metrics", headers=A).json()["overall"]["drafts"] == 1
+    both = client.get("/api/team/metrics?include_demo=true", headers=A).json()
+    assert both["overall"]["drafts"] == 2 and both["demo_excluded"] is False
+
+
+def test_every_number_can_be_opened(env, monkeypatch):
+    from app.config import get_settings
+
+    client, _ = env
+    cv = locked(client, STAT100)
+    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
+    fake({"mcq": {"items": [mcq(stem=f"Open me {i}") for i in (1, 2)]}})
+    made = gen(client, cv, count=2).json()["items"]
+    client.post(f"/api/drafts/{made[0]['id']}/action", headers=A, json={"action": "approve"})
+
+    m = client.get("/api/team/metrics", headers=A).json()
+    ids = m["overall"]["approved_ids"]
+    assert ids == [made[0]["id"]]
+    rows = client.get(f"/api/team/items?ids={','.join(str(i) for i in ids)}", headers=A).json()
+    assert [r["id"] for r in rows] == ids
+    assert rows[0]["summary"] and rows[0]["course_version_id"] == cv
+    assert client.get("/api/team/items?ids=1", headers=B).status_code == 403
+
+
+def test_the_filtered_view_downloads_as_one_file(env, monkeypatch):
+    from app.config import get_settings
+
+    client, _ = env
+    cv = locked(client, STAT100)
+    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
+    fake({"mcq": {"items": [mcq(stem="In the file")]}})
+    gen(client, cv, count=1)
+
+    r = client.get("/api/team/metrics.csv", headers=A)
+    assert r.status_code == 200
+    assert "eduforge_team_metrics.csv" in r.headers["content-disposition"]
+    text = r.content.decode("utf-8-sig")
+    assert "EduForge team metrics" in text and "Gate 2" in text
+    assert "demo data=excluded" in text

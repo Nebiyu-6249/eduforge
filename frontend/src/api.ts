@@ -130,7 +130,9 @@ export const api = {
   sampleClass: (formId: number, sectionId: number) =>
     call<{ students: number; submissions: number; job: Job }>(
       "POST", `/api/grading/forms/${formId}/sections/${sectionId}/sample-class`),
-  teamMetrics: () => call<unknown>("GET", "/api/team/metrics"),
+  teamMetrics: (q = "") => call<any>("GET", `/api/team/metrics${q ? `?${q}` : ""}`),
+  /** The items behind a number on the metrics page. */
+  teamItems: (ids: number[]) => call<any[]>("GET", `/api/team/items?ids=${ids.slice(0, 200).join(",")}`),
   /** What removing a class would take with it, asked before it happens. */
   sectionWhatGoes: (sectionId: number) =>
     call<{ students: number; answer_sheets: number; marks: number; releases: number }>(
@@ -152,9 +154,16 @@ export const api = {
     call<VersionDetail>("POST", `/api/course-versions/${id}/flags/${flagId}/choose`, { choice }),
   carryOver: (id: number, fromId: number) =>
     call<VersionDetail>("POST", `/api/course-versions/${id}/carry-over`, { from_version_id: fromId }),
-  async download(path: string, fallbackName: string) {
+  async download(path: string, fallbackName: string, body?: unknown) {
     const u = getUser();
-    const res = await fetch(BASE + path, { credentials: "include", headers: u ? { "X-Dev-User": u.email } : {} });
+    const headers: Record<string, string> = u ? { "X-Dev-User": u.email } : {};
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const res = await fetch(BASE + path, {
+      credentials: "include",
+      method: body === undefined ? "GET" : "POST",
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
     if (!res.ok) throw new ApiError(res.status, "Download failed.");
     const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? fallbackName;
     const a = document.createElement("a");
@@ -304,6 +313,10 @@ export const api = {
   solvability: (item: number) => call<Job>("POST", `/api/drafts/${item}/solvability`),
   solvabilityResults: (item: number) => call<any[]>("GET", `/api/drafts/${item}/solvability`),
   programs: () => call<{ id: number; name: string }[]>("GET", "/api/programs"),
+  /** The terms that actually have a confirmed syllabus, newest first. */
+  terms: (qa = false) => call<string[]>("GET", `/api/${qa ? "qa/" : ""}terms`),
+  /** Approved questions by learning outcome and by week, with the gaps named. */
+  questionCoverage: (cv: number) => call<any>("GET", `/api/course-versions/${cv}/question-coverage`),
   programCoverage: (id: number, term?: string, qa = false) =>
     call<any>("GET", `/api/${qa ? "qa/" : ""}programs/${id}/coverage${term ? `?term=${encodeURIComponent(term)}` : ""}`),
   qaPrograms: () => call<{ id: number; name: string }[]>("GET", "/api/qa/programs"),

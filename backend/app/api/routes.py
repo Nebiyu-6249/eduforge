@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
@@ -418,15 +418,76 @@ def carry_over(cv_id: int, body: CarryOverRequest, db: Session = Depends(get_db)
     return _detail(cv)
 
 
-@router.get("/team/metrics")
-def team_metrics(db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
-    """Plan 2.11: approval rate, edit size, rejection reasons, time to review —
-    per type, course and prompt version. Team only (TEAM_EMAILS)."""
-    from app import metrics
-
+def _team_only(me: Faculty) -> None:
     if me.email.lower() not in {e.lower() for e in get_settings().team_emails}:
         raise HTTPException(403, "The metrics dashboard is for the project team (TEAM_EMAILS).")
-    return metrics.compute(db)
+
+
+def _filters(course: str | None, item_type: str | None, prompt_version: str | None,
+             since: str | None, until: str | None, include_demo: bool):
+    from app.metrics import Filters
+
+    def when(v: str | None, end: bool) -> datetime | None:
+        if not v:
+            return None
+        try:
+            d = datetime.fromisoformat(v)
+        except ValueError as e:
+            raise HTTPException(422, f"'{v}' is not a date. Use YYYY-MM-DD.") from e
+        return d.replace(hour=23, minute=59, second=59) if end and len(v) == 10 else d
+
+    return Filters(course=course or None, item_type=item_type or None, prompt_version=prompt_version or None,
+                   since=when(since, False), until=when(until, True), include_demo=include_demo)
+
+
+@router.get("/team/metrics")
+def team_metrics(course: str | None = None, item_type: str | None = None, prompt_version: str | None = None,
+                 since: str | None = None, until: str | None = None, include_demo: bool = False,
+                 db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
+    """Plan 2.11: approval rate, edit size, the automatic checks, what the
+    syllabus checker found, AI usage and marking agreement, per type, course
+    and prompt version. Team only (TEAM_EMAILS)."""
+    from app import metrics
+
+    _team_only(me)
+    return metrics.compute(db, _filters(course, item_type, prompt_version, since, until, include_demo))
+
+
+@router.get("/team/metrics.csv")
+def team_metrics_csv(course: str | None = None, item_type: str | None = None, prompt_version: str | None = None,
+                     since: str | None = None, until: str | None = None, include_demo: bool = False,
+                     db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
+    """The filtered view as one file, so it can go in a report."""
+    from app import metrics
+
+    _team_only(me)
+    data = metrics.compute(db, _filters(course, item_type, prompt_version, since, until, include_demo))
+    return Response(content=metrics.to_csv(data), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="eduforge_team_metrics.csv"'})
+
+
+@router.get("/team/items")
+def team_items(ids: str = "", db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
+    """The items behind a number on the metrics page, so it can be opened."""
+    from app.drafts.schemas import TYPE_LABELS
+    from app.models import Item
+
+    _team_only(me)
+    wanted = [int(x) for x in ids.split(",") if x.strip().isdigit()][:200]
+    if not wanted:
+        return []
+    rows = db.scalars(select(Item).where(Item.id.in_(wanted)).order_by(Item.id)).all()
+    out = []
+    for it in rows:
+        body = it.body_json or {}
+        out.append({
+            "id": it.id, "course_version_id": it.course_version_id, "type": it.type,
+            "type_label": TYPE_LABELS.get(it.type, it.type), "status": it.status,
+            "prompt_version": it.prompt_version,
+            "summary": str(body.get("stem") or body.get("question") or body.get("statement")
+                           or body.get("title") or "")[:160],
+        })
+    return out
 
 
 @router.get("/audit")
