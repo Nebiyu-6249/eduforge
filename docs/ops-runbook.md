@@ -34,7 +34,8 @@ Set these as environment variables, or in `backend/.env`, which is git-ignored.
 | `LLM_NO_RETENTION` | Set `true` **only** for a provider contracted not to retain or train on inputs. Until then, past exams and exam items never go to a hosted model (plan 14.10). |
 | `WORKER_MODE` | `external` in production (separate worker), `inline` for a single dev machine |
 | `SANDBOX_MODE` | `docker` in production (code exercises; student code in Phase 4); never `subprocess` there |
-| `TEAM_EMAILS` | Who can open the team metrics dashboard |
+| `TEAM_EMAILS` | Who can open the team metrics page. It lives under the profile menu as "Project team: metrics", not in the main menu. |
+| `GATE2_MIN_APPROVED` | How many approved drafts gate 2 needs before a light-edit rate is believed (default 30). Below it the page says how many are still needed rather than showing a green gate. |
 | `QA_VIEWER_EMAILS` | Read-only QA/accreditation accounts (plan 3.12): program coverage and syllabi, never items or exams |
 | `GRADING_ENABLED` | Phase 4 Grading Assist. Leave `false` until the university's data-protection approval (13.D). While off, every grading route answers 403 and V13 doesn't run. |
 | `IDENTITY_KEY` | Required when grading is on. A Fernet key that encrypts student identities at rest. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. **Keep it separate from the DB backups.** Losing it makes stored identities unreadable; leaking it together with a backup exposes them. |
