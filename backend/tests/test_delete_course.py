@@ -91,3 +91,71 @@ def test_the_versions_it_replaced_go_too_and_a_later_term_stays(env):
         assert kept is not None and kept.parent_version_id is None  # the next term stays, unlinked
     assert nxt["id"] in _listed(client)
     assert client.get(f"/api/course-versions/{nxt['id']}", headers=A).status_code == 200
+
+
+def test_deleting_a_course_removes_its_stored_bytes_not_just_the_rows(env, monkeypatch):
+    """The hosted prototype keeps uploads in the database (STORAGE_BACKEND=db),
+    because its disk is wiped on restart. Removing the SourceFile row is not
+    enough there: the bytes of the syllabus and of every slide file have to go
+    with it, or a deleted course is still downloadable by key."""
+    from app.config import get_settings
+    from app.models import StoredBlob
+
+    client, Session = env
+    monkeypatch.setattr(get_settings(), "storage_backend", "db")
+
+    cv = locked(client, CSCI372, "pdf")
+    upload_material(client, cv, "week1.txt", b"Lexing splits the source into tokens. " * 200,
+                    kind="notes", week_no=1)
+    upload_material(client, cv, "week2.txt", b"Parsing builds a tree from those tokens. " * 200,
+                    kind="notes", week_no=2)
+
+    with Session() as db:
+        keys = {db.get(CourseVersion, cv).source_file.storage_key}
+        keys |= {m.file.storage_key for m in db.scalars(select(Material))}
+        assert len(keys) == 3, "a syllabus and two slide files"
+        for key in keys:
+            assert db.get(StoredBlob, key) is not None, f"{key} should be stored before the delete"
+
+    assert client.delete(f"/api/course-versions/{cv}", headers=A).status_code == 204
+
+    with Session() as db:
+        assert _count(db, SourceFile) == 0
+        assert _count(db, Material) == 0
+        for key in keys:
+            assert db.get(StoredBlob, key) is None, f"{key} is still downloadable after the delete"
+        assert db.scalar(select(func.count()).select_from(StoredBlob)) == 0
+
+
+def test_a_file_shared_with_another_course_is_kept(env, monkeypatch):
+    """The same syllabus uploaded twice is one stored blob. Deleting one course
+    must not take the other's file with it."""
+    from app.config import get_settings
+    from app.models import StoredBlob
+
+    client, Session = env
+    monkeypatch.setattr(get_settings(), "storage_backend", "db")
+
+    from tests.synth.render import to_pdf
+    from tests.synth.specs import build
+
+    data = to_pdf(build(CSCI372))  # the very same bytes, uploaded twice
+
+    def send() -> int:
+        r = client.post("/api/syllabi", headers=A,
+                        files={"file": ("syllabus.pdf", data, "application/pdf")})
+        assert r.status_code == 202, r.text
+        return r.json()["result"]["course_version_id"]
+
+    first, second = send(), send()
+    with Session() as db:
+        key = db.get(CourseVersion, first).source_file.storage_key
+        assert db.get(CourseVersion, second).source_file.storage_key == key  # same bytes, same key
+
+    assert client.delete(f"/api/course-versions/{first}", headers=A).status_code == 204
+    with Session() as db:
+        assert db.get(StoredBlob, key) is not None, "the other course still needs these bytes"
+
+    assert client.delete(f"/api/course-versions/{second}", headers=A).status_code == 204
+    with Session() as db:
+        assert db.get(StoredBlob, key) is None
