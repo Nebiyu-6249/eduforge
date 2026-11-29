@@ -53,7 +53,7 @@ next-steps panel, grounding fix, paper/key export split, Assessment Builder flow
 | 0.1 Monorepo, worker, eval, compose | Done: DB-backed job queue (`app/jobs.py`, `python -m app.worker`, compose `worker` service); `eval/`; local file storage. Deviation kept: Postgres queue instead of Redis/RQ — no extra service, works on SQLite in dev, SKIP LOCKED for many workers |
 | 0.2 CI | Done: `.github/workflows/ci.yml`: ruff, mypy (clean), pytest, Alembic upgrade/check/downgrade on Postgres+pgvector, synthetic extraction eval; eslint, tsc, build. Nightly (14.10): `.github/workflows/nightly-eval.yml` runs the extraction and generation evals with a local Ollama model (`NIGHTLY_MODEL`, default `qwen2.5:3b`) on synthetic syllabi only. It fails if fewer than 60% of generation requests give a draft passing every required check, and keeps the review sheet as an artifact. Needs people: enable branch protection so red CI blocks merges |
 | 0.3 Schema v1 | Done |
-| 0.4 Auth stub + SSO adapter interface | Done (dev stub; OIDC in H.1) |
+| 0.4 Auth stub + SSO adapter interface | Done: one package, `backend/app/auth/`, with three modes behind one `AUTH_MODE`: `dev` (header stub, local only), `demo` (shared access code and a seeded role), `entra` (Microsoft Entra ID). Nothing outside the package knows which is running |
 | 0.5 Gateway + adapters | Done: Ollama, OpenAI-compatible (Gemini/Groq/OpenRouter), fake |
 | 0.5a Gateway extras | Done: logs provider, model, prompt version, latency, prompt/completion tokens; retries 429/5xx; per-model rate limit (`LLM_MAX_RPM`); every call needs a schema |
 | 0.6 Extraction schema with source locations | Done: `record.sources`: JSON Pointer → page/table/row/raw text, per row for page-split tables |
@@ -104,7 +104,7 @@ next-steps panel, grounding fix, paper/key export split, Assessment Builder flow
 ### Hardening (14.4)
 | Task | Status |
 |---|---|
-| H.1 SSO | Done: OpenID Connect (authorization code + PKCE, JWKS-verified ID token, nonce/state, allowed email domains, signed httpOnly session cookie); tested against a fake IdP. Needs people: needs AURAK IT to register the app (issuer, client id/secret, redirect URI) |
+| H.1 Sign-in | Done, waiting on IT: Entra ID, authorization code with PKCE in the browser (MSAL, loaded only in that mode), access tokens validated in the API against the tenant's published keys — signature, issuer, audience, `tid`, validity window and the `access_as_user` scope. Roles come from the token's `roles` claim and are never read from our database. Tested against a locally generated key and a mocked JWKS. Needs people: `docs/entra-registration.md` is the request to IT; until it is answered the hosted prototype runs in `demo` mode |
 | H.2 Deployment provider | Needs people: team decision; switching is config only (`LLM_PROVIDER`…); set `LLM_NO_RETENTION=true` only for a no-retention contract |
 | H.3 Security | Done: upload guard (macros, archive bombs, encrypted entries, bad archives), audit log (`audit_event`: sign-ins, uploads, locks, exports, downloads, materials), access-control tests, secrets in `.env`/env only; backups in the runbook. Needs people: checklist sign-off |
 | H.4 Accessibility | Done: automated WCAG 2.1 AA audit (axe-core) on courses, review (including the assessment dialog), Draft Studio, materials and Assessment Builder (including the blueprint dialog), at 1440 px and 390 px: 0 violations. Dialogs are native `<dialog>` elements: focus starts on the first field, Escape closes, focus returns to the trigger. DOCX images carry alt text and exports use real headings. Needs people: manual keyboard/screen-reader pass still needed |
@@ -121,12 +121,12 @@ next-steps panel, grounding fix, paper/key export split, Assessment Builder flow
 | 3.4 Form review | Done: reorder, swap, re-point (points kept summing to the total, largest remainder); approve; API refuses export of draft forms (test) |
 | 3.5 Usage history | Done: export records items with term and section; builder skips items used in the last N terms (default 2) and shows history per item |
 | 3.6 QTI 2.1 | Done: zip with manifest (MCQ, short answer, essay-style items) for forms and items. Needs people: import into a Blackboard sandbox once IT grants one (13.C) |
-| 3.7 Bank import | Done: DOCX/PDF/TXT/QTI → `suggested` items; tags (CLO, week, Bloom) come from the **local** embedder, because old exams may not reach a hosted model (14.10); duplicate check against the bank; items without a key fail the schema check until faculty add one. Needs people: the "≥80% tags accepted" check needs faculty |
+| 3.7 Bank import | ✅ DOCX/PDF/TXT/QTI → `suggested` items; tags (CLO, week, Bloom) come from the **local** embedder, because old exams may not reach a hosted model (14.10); duplicate check against the bank; items without a key fail the schema check until faculty add one. 👥 the "≥80% tags accepted" check needs faculty |
 | 3.8 Term-to-term comparison | Done: diff on lock (CLOs, weights, assessments, weeks); approved items on changed/removed CLOs → `needs_review`; banner on the version page |
 | 3.9 AI-solvability | Done: job; model answers without key; code runs against hidden tests, numbers compared, others graded by a second call; trivial/partly/not plus AI-resistant suggestions; never blocks. Runs only with a model allowed to see exam items |
-| 3.10 Shared banks | Deviates: one bank per course instead of named `SharedBank`/`SharedBankMember` tables: an approved item is shared opt-in, and members are faculty with a locked version of the same course. Simplest rule that fits until **13.B** is decided; tests cover non-members |
+| 3.10 Shared banks | ⚠️ one bank per course instead of named `SharedBank`/`SharedBankMember` tables: an approved item is shared opt-in, and members are faculty with a locked version of the same course. Simplest rule that fits until **13.B** is decided; tests cover non-members |
 | 3.11 Program coverage | Done: PLO × course matrix (H/M/L + ABET "addressed"), term filter, wordings shown side by side |
-| 3.12 QA viewer | Deviates: viewers are configured by `QA_VIEWER_EMAILS` (signed in through SSO like everyone) rather than a `Viewer` table; scope is all programs. Access tests: a viewer gets 403 on every course, item and form route |
+| 3.12 QA viewer | Deviates: the read-only viewer is now the `ProgramCoordinator` role, granted by IT in the token (or by the demo role picker), rather than a `Viewer` table or the old `QA_VIEWER_EMAILS` list; scope is all programs. Access tests: a coordinator gets 403 on every course, item and form route, and a teacher gets 403 on the coordinator's routes |
 
 Verified end to end in the browser (lock → approve 4 → 2 parallel forms → approve → QTI download → coverage). Gate 3 percentages need the pilot (Needs people).
 
@@ -214,18 +214,17 @@ PDFs. They were removed, and the demo was rebuilt from invented courses.
 | Task | Status |
 |---|---|
 | Know what is on it | `backend/scripts/audit_demo_data.py` reads the live API and flags anything that is not clearly invented: a university address, a real-looking name, a file not marked as a sample. It also says what would go with each course version. Read-only, and exits non-zero on a finding, so it can run in CI |
-| Keep real material off it | While `AUTH_MODE=open`, a syllabus naming an `aurak.ac.ae` address is held back once at upload with a plain warning and an "Upload anyway" button. A warning, not a block |
+| Keep real material off it | A syllabus naming an `aurak.ac.ae` address is held back once at upload with a plain warning and an "Upload anyway" button. A warning, not a block |
 | Remove what is there | Through the app's own delete actions. Deleting a course takes its stored file bytes with it; a class can now be removed too, which it could not before, so a course with any class on it was undeletable |
 | Put it back | `backend/scripts/rebuild_demo.py` drives the API like a teacher: three synthetic syllabuses with invented instructors, sample lecture notes, a quiz written by the model and approved, and the sample class. Resumable |
 | Blackboard in mock mode | Recovers when a restart wipes the in-memory sandbox, and seeds any syllabus confirmed since the last connect. A real Blackboard refresh failure drops the token and asks the teacher to connect again, in plain words |
 | Team metrics speed | About 9.6 seconds to under 1 on the live data. Each item is measured once, from bulk loads; a test counts the queries |
 | Words a teacher reads | Checks are offered as one sentence with the raw text under "Details for the team"; feedback is split into Hint and Explanation; a second paper for one assessment gets the next letter; Marking tells "not confirmed yet" from "superseded" |
-
 ---
 
 ## Reports and team metrics (round 4, phase B)
 
-On the branch `reports-and-metrics`, not merged.
+Merged into `main` on 29 November 2026.
 
 | Task | Status |
 |---|---|
@@ -236,3 +235,22 @@ On the branch `reports-and-metrics`, not merged.
 | Demo data | Drafts the seed script made carry `model="demo"`, so they are left out unless "Include demo data" is ticked: they were approved by a script and would make every rate look perfect |
 | Wording | "programme" is "program" everywhere in the interface, matching the AURAK template's "Program Learning Outcomes" |
 
+---
+
+## Who is signed in (round 4 phase C, 2026-11-29)
+
+`AUTH_MODE=open` made every visitor the same shared account with every permission, and the `sso` mode
+meant to replace it set a cookie that a browser would never send back, because the API and the site are
+on different domains. Both are gone. `docs/decisions-sign-in.md` is the decision and what it costs;
+`docs/entra-registration.md` is the one page IT is asked for.
+
+| Task | Status |
+|---|---|
+| One package, three modes | `backend/app/auth/`: `dev` (a header stub, refused outside development), `demo` (a shared access code, then a seeded role), `entra` (Microsoft Entra ID). `AUTH_MODE` picks one and nothing outside the package knows which |
+| It refuses to start open | In `demo` outside development it will not start without `DEMO_ACCESS_CODE`; in `entra` it will not start without the tenant and client ids; `dev` will not start on a host at all. A misconfigured instance that runs anyway is a public URL nobody meant to publish |
+| The access code | Not a sign-in and never treated as one: it says nothing about who the visitor is and grants nothing. Compared in fixed time, rate-limited per address (8 tries in 5 minutes), and the cookie it sets is signed, so it cannot be forged. Only `/api/auth/access` and `/api/health` answer before it |
+| Three roles | `Faculty`, `ProgramCoordinator`, `ProjectTeam`, compared literally against what IT creates. In `entra` they come from the token's `roles` claim and are never read from our database, so granting a role stays IT's act. Somebody signed in with no role gets one sentence telling them to ask IT |
+| Every permission in the API | A coordinator calling a course, question, quiz or marking endpoint directly gets 403; a teacher calling the coordinator's routes gets 403; only the project team gets the metrics. Hiding a button is never the permission |
+| Same-origin browser calls | The site calls `/api/...` on its own origin and Vercel forwards it to Render, so the cookies are first-party. Uploads and downloads were checked through it, not only the JSON calls |
+| Screens | The access code, the demo role picker, the Entra sign-in, and "no role yet". Checked with axe-core at 1440 px and 390 px, 0 violations, no sideways scroll, and walked with the keyboard only |
+| Two lists of email addresses gone | `TEAM_EMAILS` and `QA_VIEWER_EMAILS` decided who was who from our configuration. Roles now come from IT |

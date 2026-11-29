@@ -38,10 +38,25 @@ def utcnow() -> datetime:
 
 
 class Faculty(Base):
+    """Somebody who uses the tool, for ownership and for the audit trail.
+
+    This row never decides what anyone may do. In Entra mode the roles are in
+    the token, because granting a role is IT's act and not ours; this row only
+    says who owns a course and whose name goes in the edit log. ``demo_role``
+    is the one exception and applies only to the seeded demo accounts, which
+    exist so the hosted prototype can be seen from more than one side.
+    """
+
     __tablename__ = "faculty"
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(200))
+    # Entra's stable object id for the person, and their sign-in name. Set on
+    # first sign-in; empty for the demo accounts and for development.
+    entra_oid: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
+    upn: Mapped[str | None] = mapped_column(String(320))
+    # Demo mode only: which of the seeded accounts this is.
+    demo_role: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

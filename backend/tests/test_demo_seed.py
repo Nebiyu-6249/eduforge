@@ -195,17 +195,28 @@ def test_seed_then_mark_gives_a_believable_spread(env, grading_on):
 
 def test_sample_class_button_fills_an_empty_section(env, grading_on, monkeypatch):
     """The Grading page offers this when a section has no answers; it only
-    exists in the open prototype."""
+    exists on the hosted prototype."""
     client, Session = env
     with Session() as db:
         out = seed_demo.seed(db)
     form_id = out["form_id"]
 
-    monkeypatch.setattr(get_settings(), "auth_mode", "open")
+    # The button only exists on the hosted prototype, where a visitor acts as
+    # one of the seeded accounts. The demo course is made over to the teacher
+    # account so the request is the one a visitor would really make.
+    from app.auth import demo as demo_auth
+    from app.models import CourseVersion, Faculty
+
+    monkeypatch.setattr(get_settings(), "auth_mode", "demo")
+    client.post("/api/auth/demo-identity", json={"role": "Faculty"})
     with Session() as db:
         cv_id = db.get(AssessmentForm, form_id).course_version_id
-        me = db.scalar(select(__import__("app.models", fromlist=["Faculty"]).Faculty))
-    headers = {"X-Dev-User": me.email, "X-Dev-Name": me.name}
+        teacher = db.scalar(select(Faculty).where(
+            Faculty.email == demo_auth.BY_ROLE["Faculty"]["email"]))
+        db.get(CourseVersion, cv_id).faculty_id = teacher.id
+        db.get(AssessmentForm, form_id).created_by_id = teacher.id
+        db.commit()
+    headers: dict[str, str] = {}
 
     r = client.post(f"/api/grading/course-versions/{cv_id}/sections", headers=headers,
                     json={"label": "Empty section"})
@@ -221,7 +232,7 @@ def test_sample_class_button_fills_an_empty_section(env, grading_on, monkeypatch
     assert r.status_code == 409 and "already has answers" in r.json()["detail"]
 
 
-def test_sample_class_is_refused_outside_the_open_prototype(env, grading_on):
+def test_sample_class_is_refused_outside_the_hosted_prototype(env, grading_on):
     client, Session = env
     with Session() as db:
         out = seed_demo.seed(db)
@@ -229,7 +240,7 @@ def test_sample_class_is_refused_outside_the_open_prototype(env, grading_on):
     headers = {"X-Dev-User": me.email, "X-Dev-Name": me.name}
     r = client.post(f"/api/grading/forms/{out['form_id']}/sections/{out['section_id']}/sample-class",
                     headers=headers)
-    assert r.status_code == 403 and "open prototype" in r.json()["detail"]
+    assert r.status_code == 403 and "hosted prototype" in r.json()["detail"]
 
 
 def test_nothing_in_the_demo_looks_like_a_real_address():

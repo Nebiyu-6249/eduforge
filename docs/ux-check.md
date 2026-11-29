@@ -251,3 +251,58 @@ The four steps first, then which paper and which class, then one card per step;
 the current step is open and outlined. With answers in but no suggestions yet,
 step 3 says so in a sentence and offers **Suggest marks**; while marks are being
 worked out, a banner shows the time left and the grid fills in.
+
+## Round 4 phase C: the screens before the tool (2026-11-29)
+
+Four screens stand between a visitor and the tool. None of them is a form to
+work through: each asks one thing and says what it is for.
+
+### Access code
+
+| | |
+|---|---|
+| What is this? | "Enter the access code you were given." |
+| What do I do next? | One box, focused on load, and **Continue**. |
+| What happens? | "This is a prototype with invented data in it. The code keeps the link from being walked into; it is not a sign-in." A wrong code answers "That code is not right." in an alert under the box, and the box keeps what was typed |
+
+The sentence is there because somebody who has been given a code by email will
+otherwise read the box as a password and wonder whose.
+
+### Who are you looking at this as
+
+| | |
+|---|---|
+| What is this? | "Who are you looking at this as?" |
+| What do I do next? | One of three cards: **Teacher**, **Program coordinator**, **Project team**. |
+| What happens? | Each card says in one line what that role may do. Under the heading: "what each may do is decided by the server, not by hiding buttons" |
+
+Three cards and no default, because picking for the visitor would hide the only
+thing this screen exists to show.
+
+### Sign in with your AURAK account
+
+| | |
+|---|---|
+| What is this? | "Sign in with your AURAK account." |
+| What do I do next? | **Sign in**, the only button. |
+| What happens? | "You will be taken to Microsoft to sign in, and brought back here." While the redirect is being prepared the button reads "Taking you to Microsoft...". Before IT has issued the registration the button is disabled and the sentence says why |
+
+### You do not have access to EduForge yet
+
+A signed-in person with no role. One sentence naming them, saying they are
+signed in and that no role has been assigned, and to ask IT for one; then
+**Sign out**. No empty dashboard, and no list of things they cannot do.
+
+### The role switcher
+
+At desktop width the demo's role switcher sits in the top bar, labelled
+"Looking as". At 900 px and below the bar has no room for it, and a top bar
+that overflows takes the whole page sideways with it, so the roles move into
+the profile menu as a "Looking as" group with the current one marked.
+
+**Checked:** axe-core with the `wcag2a`, `wcag2aa`, `wcag21a` and `wcag21aa`
+rule sets on all four screens plus the dashboard, the profile menu and the
+coordinator's view, at 1440 px and 390 px: 15 runs, zero violations. No
+page-level horizontal scroll at 390 px on any of them. Walked with the keyboard
+only: focus lands on the code box on load, Enter submits it, Tab reaches the
+first role card and Enter chooses it.

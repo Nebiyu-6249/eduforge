@@ -15,7 +15,9 @@ from .api.lms_routes import open_router as lms_open_router
 from .api.lms_routes import router as lms_router
 from .api.materials_routes import router as materials_router
 from .api.routes import router
+from .auth import check_startup
 from .auth import router as auth_router
+from .auth.access import AccessCodeGate
 from .config import get_settings
 
 
@@ -43,6 +45,9 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
+    # Refuse to start rather than start open: a misconfigured hosted instance
+    # that runs anyway is a public URL nobody meant to publish.
+    check_startup()
     app = FastAPI(title="EduForge — AI Teaching Resource & Assessment Support Tool", version="0.1.0",
                   lifespan=_lifespan)
     app.add_middleware(
@@ -50,9 +55,11 @@ def create_app() -> FastAPI:
         allow_origins=get_settings().cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
-        allow_credentials=True,  # SSO session cookie (plan H.1)
+        allow_credentials=True,  # the access cookie, and the demo identity
         expose_headers=["Content-Disposition"],  # lets the UI read export filenames
     )
+    # Nothing behind the shared code answers until it has been entered.
+    app.add_middleware(AccessCodeGate)
     app.include_router(auth_router)
     app.include_router(home_router)
     app.include_router(router)

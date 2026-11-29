@@ -47,7 +47,8 @@ def test_a_university_address_is_found_in_a_pdf():
 
 def test_the_public_demo_holds_a_real_syllabus_back_and_offers_a_choice(env, monkeypatch):
     client, _ = env
-    monkeypatch.setattr(get_settings(), "auth_mode", "open")
+    monkeypatch.setattr(get_settings(), "auth_mode", "demo")
+    client.post("/api/auth/demo-identity", json={"role": "Faculty"})
     data = _with_address("someone@aurak.ac.ae")
 
     r = client.post("/api/syllabi", headers=A, files={"file": ("real.docx", data, DOCX_MIME)})
@@ -64,7 +65,8 @@ def test_the_public_demo_holds_a_real_syllabus_back_and_offers_a_choice(env, mon
 
 def test_a_sample_syllabus_uploads_without_a_warning(env, monkeypatch):
     client, _ = env
-    monkeypatch.setattr(get_settings(), "auth_mode", "open")
+    monkeypatch.setattr(get_settings(), "auth_mode", "demo")
+    client.post("/api/auth/demo-identity", json={"role": "Faculty"})
     data = _with_address("instructor@example.edu")
     r = client.post("/api/syllabi", headers=A, files={"file": ("sample.docx", data, DOCX_MIME)})
     assert r.status_code == 202, r.text

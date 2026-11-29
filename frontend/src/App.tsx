@@ -1,6 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom";
-import { api, authConfig, getUser, setUser, ssoLogout, type DevUser } from "./api";
+import { api, setUser, type DevUser } from "./api";
+import {
+  accessState, context, pickRole, refreshBearer, setBearer, signOut as signOutApi,
+  signOutOfEntra, startEntra, type AccessState, type AuthContext, type DemoRole,
+} from "./auth";
+import Login, { AccessGate, EntraSignIn, NoRole, RolePicker } from "./pages/Login";
 import Activity from "./components/Activity";
 import Icon from "./components/Icon";
 import Blackboard from "./pages/Blackboard";
@@ -9,7 +14,6 @@ import Courses from "./pages/Courses";
 import Dashboard from "./pages/Dashboard";
 import Drafts from "./pages/Drafts";
 import Grading from "./pages/Grading";
-import Login from "./pages/Login";
 import Materials from "./pages/Materials";
 import Programs, { QaApp } from "./pages/Programs";
 import QuizFlow from "./pages/QuizFlow";
@@ -267,8 +271,11 @@ function Bell() {
 // --------------------------------------------------------------------------
 /* The metrics page is the project team's evidence, not a teacher's screen, so
    it sits under the profile menu rather than in the main menu beside Reports. */
-function Profile({ user, canSignOut, isTeam, onSignOut }: {
-  user: DevUser; canSignOut: boolean; isTeam: boolean; onSignOut: () => void;
+function Profile({ user, role, isTeam, roles, onPickRole, onSignOut }: {
+  user: DevUser; role: string; isTeam: boolean;
+  /** The demo's other roles, offered here at phone width where the top bar
+      has no room for the switcher. Empty when there is nothing to switch. */
+  roles: DemoRole[]; onPickRole: (role: string) => void; onSignOut: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -280,19 +287,11 @@ function Profile({ user, canSignOut, isTeam, onSignOut }: {
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
   }, []);
-  if (!canSignOut && !isTeam) {
-    return (
-      <div className="profile">
-        <span className="avatar" aria-hidden="true">{initials}</span>
-        <span className="who"><b>{user.name}</b><span>Teacher</span></span>
-      </div>
-    );
-  }
   return (
     <div className="profile" ref={box}>
       <button className="ghost row" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
         <span className="avatar" aria-hidden="true">{initials}</span>
-        <span className="who"><b>{user.name}</b><span>Teacher</span></span>
+        <span className="who"><b>{user.name}</b><span>{role}</span></span>
         {/* The name and role are hidden at phone width, so the button needs a
             name of its own that is always there and always read after them. */}
         <span className="sr-only">Account menu</span>
@@ -306,9 +305,20 @@ function Profile({ user, canSignOut, isTeam, onSignOut }: {
                 Evidence that the drafts are good enough for a pilot
               </Link>
             )}
-            {canSignOut && (
-              <a href="#sign-out" onClick={(e) => { e.preventDefault(); onSignOut(); }}><strong>Sign out</strong></a>
+            {roles.length > 1 && (
+              <div className="pop-roles">
+                <p className="lbl" id="pop-roles-lbl">Looking as</p>
+                <div role="group" aria-labelledby="pop-roles-lbl">
+                  {roles.map((r) => (
+                    <button key={r.role} className="pop-role" aria-current={r.label === role ? "true" : undefined}
+                      onClick={() => { setOpen(false); onPickRole(r.role); }}>
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
+            <a href="#sign-out" onClick={(e) => { e.preventDefault(); onSignOut(); }}><strong>Sign out</strong></a>
           </div>
         </div>
       )}
@@ -317,47 +327,87 @@ function Profile({ user, canSignOut, isTeam, onSignOut }: {
 }
 
 // --------------------------------------------------------------------------
+/** Change role without signing out. Only on the demo, where there is no
+    password and seeing the tool from more than one side is the point. */
+function RoleSwitcher({ roles, current, onPicked }: {
+  roles: DemoRole[]; current: string[]; onPicked: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const now = roles.find((r) => current.includes(r.role));
+  return (
+    <div className="field-inline switcher">
+      <label className="lbl" htmlFor="role-switch">Looking as</label>
+      <select id="role-switch" value={now?.role ?? ""} disabled={busy}
+        onChange={async (e) => {
+          setBusy(true);
+          try {
+            await pickRole(e.target.value);
+            onPicked();
+          } finally {
+            setBusy(false);
+          }
+        }}>
+        {roles.map((r) => <option key={r.role} value={r.role}>{r.label}</option>)}
+      </select>
+    </div>
+  );
+}
+
+// --------------------------------------------------------------------------
 export default function App() {
-  const [mode, setMode] = useState<string | null>(null);
-  const [user, setU] = useState<DevUser | null>(null);
-  const [isTeam, setIsTeam] = useState(false);
-  const [role, setRole] = useState<"faculty" | "viewer">("faculty");
-  const [notice, setNotice] = useState<string | null>(null);
+  const [state, setState] = useState<AccessState | null>(null);
+  const [who, setWho] = useState<AuthContext | null>(null);
+  const [devUser, setDevUser] = useState<DevUser | null>(null);
   const [unreachable, setUnreachable] = useState(false);
   const [gradingOn, setGradingOn] = useState(false);
   const [lmsOn, setLmsOn] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
 
+  const signedIn = who?.signed_in === true;
+  const user: DevUser | null = signedIn
+    ? { email: who?.email ?? "", name: who?.name ?? "" }
+    : null;
+  const isTeam = who?.can?.metrics === true;
+  const roleLabel = who?.role_labels?.[0] ?? "Teacher";
+  const coordinatorOnly = signedIn && who?.can?.reports === true && who?.can?.courses === false;
+
   const vMatch = useMatch("/v/:id/*");
-  const ctx = useCourseCtx(user && vMatch ? Number(vMatch.params.id) : null);
+  const ctx = useCourseCtx(signedIn && vMatch ? Number(vMatch.params.id) : null);
+
+  const load = useCallback(async () => {
+    try {
+      const s = await accessState();
+      setState(s);
+      setUnreachable(false);
+      // Behind the access code nothing else answers, so asking who is signed
+      // in would only collect a 403 that means "show the code box".
+      if (s.code_required) {
+        setWho(null);
+        return;
+      }
+      // MSAL is fetched only when Entra is the mode, and a token is put in
+      // place before anything asks the API who is signed in.
+      if (s.mode === "entra" && s.entra?.configured) {
+        await startEntra(s.entra);
+        await refreshBearer(s.entra);
+      }
+      setWho(await context());
+    } catch {
+      setUnreachable(true);
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load, devUser]);
 
   useEffect(() => {
-    authConfig()
-      .then(async (c) => {
-        setMode(c.mode);
-        setNotice(c.notice ?? null);
-        if (c.mode === "sso" || c.mode === "open") {
-          const m = await api.me().catch(() => null);
-          if (m) setU({ email: m.email, name: m.name });
-          else if (c.mode === "open") setUnreachable(true);
-        } else {
-          setU(getUser());
-        }
-      })
-      .catch(() => {
-        setMode("unknown");
-        setUnreachable(true);
-      });
-  }, []);
-  useEffect(() => {
-    if (!user) return;
-    api.whoami().then((w) => setRole(w.role)).catch(() => setRole("faculty"));
-    api.me().then((m) => setIsTeam(m.is_team)).catch(() => setIsTeam(false));
+    if (!signedIn) return;
     api.gradingStatus().then((s) => setGradingOn(s.enabled)).catch(() => setGradingOn(false));
     api.lmsStatus().then((s) => setLmsOn(s.mode !== "off")).catch(() => setLmsOn(false));
-  }, [user]);
+  }, [signedIn]);
 
-  if (mode === null || unreachable)
+  const mode = state?.mode ?? null;
+  const notice = who?.notice ?? state?.notice ?? null;
+
+  if ((mode === null && !unreachable) || unreachable)
     return (
       <div className="splash" role={unreachable ? "alert" : "status"}>
         <div className="splash-card">
@@ -377,15 +427,28 @@ export default function App() {
         </div>
       </div>
     );
-  if (!user)
-    return <Login sso={mode === "sso"} onSignIn={(u) => { setUser(u); setU(u); }} />;
-
   const signOut = () => {
-    if (mode === "sso") ssoLogout();
+    if (mode === "entra") {
+      void signOutOfEntra();
+      setBearer(null);
+    }
     setUser(null);
-    setU(null);
+    setDevUser(null);
+    void signOutApi().then(load);
   };
-  if (role === "viewer") return <QaApp name={user.name} onSignOut={signOut} />;
+
+  if (state?.code_required || who?.code_required) {
+    return <AccessGate onEntered={() => void load()} />;
+  }
+  if (!signedIn) {
+    if (who?.error === "no_role") return <NoRole name={who.name} onSignOut={signOut} />;
+    if (mode === "entra" && state) return <EntraSignIn state={state} />;
+    if (mode === "demo" && state) return <RolePicker state={state} onPicked={() => void load()} />;
+    return <Login onSignIn={(u) => setDevUser(u)} />;
+  }
+  if (coordinatorOnly) {
+    return <QaApp name={user?.name ?? ""} onSignOut={signOut} />;
+  }
 
   return (
     <div className={`shell ${navOpen ? "nav-open" : ""}`}>
@@ -402,7 +465,12 @@ export default function App() {
         <span className="spacer" />
         <Activity />
         <Bell />
-        <Profile user={user} canSignOut={mode !== "open"} isTeam={isTeam} onSignOut={signOut} />
+        {who?.switching && state?.demo && (
+          <RoleSwitcher roles={state.demo.roles} current={who.roles ?? []} onPicked={() => void load()} />
+        )}
+        <Profile user={user!} role={roleLabel} isTeam={isTeam}
+          roles={who?.switching && state?.demo ? state.demo.roles : []}
+          onPickRole={(r) => { void pickRole(r).then(load); }} onSignOut={signOut} />
       </header>
       <Sidebar ctx={ctx} gradingOn={gradingOn} lmsOn={lmsOn} onNavigate={() => setNavOpen(false)} />
       <div className="scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />

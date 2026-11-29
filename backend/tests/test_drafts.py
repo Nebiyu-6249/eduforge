@@ -390,7 +390,6 @@ def test_bloom_and_skills():
 
 
 def test_team_metrics(env, monkeypatch):
-    from app.config import get_settings
 
     client, _ = env
     cv = locked(client, STAT100)
@@ -402,10 +401,11 @@ def test_team_metrics(env, monkeypatch):
     client.patch(f"/api/drafts/{b['id']}", headers=A, json={"body": body})
     client.post(f"/api/drafts/{b['id']}/action", headers=A, json={"action": "approve"})
 
-    assert client.get("/api/team/metrics", headers=A).status_code == 403  # faculty don't see it
-    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
-    assert client.get("/api/me", headers=A).json()["is_team"] is True
-    m = client.get("/api/team/metrics", headers=A).json()
+    assert client.get("/api/team/metrics", headers=A).status_code == 403  # teachers don't see it
+    team = {**A, "X-Dev-Roles": "ProjectTeam"}
+    assert client.get("/api/me", headers=team).json()["is_team"] is True
+    assert client.get("/api/me", headers=A).json()["is_team"] is False
+    m = client.get("/api/team/metrics", headers=team).json()
     o = m["overall"]
     assert o["drafts"] == 2 and o["approved"] == 2 and o["approval"]["rate"] == 1.0
     assert o["approval"]["of"] == 2  # every rate carries its sample
@@ -480,11 +480,10 @@ def test_team_metrics_does_not_run_more_queries_as_the_data_grows(env, monkeypat
     from sqlalchemy import event
 
     from app import metrics
-    from app.config import get_settings
 
     client, Session = env
     cv = locked(client, STAT100)
-    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
+    team = {**A, "X-Dev-Roles": "ProjectTeam"}
 
     def count_queries(db):
         n = 0
@@ -514,7 +513,7 @@ def test_team_metrics_does_not_run_more_queries_as_the_data_grows(env, monkeypat
 
     assert many == few, f"{few} queries for 4 items but {many} for 12: it grows with the data"
 
-    m = client.get("/api/team/metrics", headers=A).json()
+    m = client.get("/api/team/metrics", headers=team).json()
     assert m["overall"]["approved"] == 12
     # Untouched approved drafts count as unedited, not as unmeasurable.
     assert m["overall"]["light_edit"] == {"rate": 1.0, "of": 12, "n": 12}
@@ -527,14 +526,14 @@ def test_gate_two_is_not_met_until_there_is_enough_to_judge(env, monkeypatch):
 
     client, _ = env
     cv = locked(client, STAT100)
-    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
+    team = {**A, "X-Dev-Roles": "ProjectTeam"}
     monkeypatch.setattr(get_settings(), "gate2_min_approved", 6)
 
     fake({"mcq": {"items": [mcq(stem=f"Only {i}") for i in range(1, 4)]}})
     for it in gen(client, cv, count=3).json()["items"]:
         client.post(f"/api/drafts/{it['id']}/action", headers=A, json={"action": "approve"})
 
-    g = client.get("/api/team/metrics", headers=A).json()["gate2"]
+    g = client.get("/api/team/metrics", headers=team).json()["gate2"]
     assert g["met"] is False and g["enough_data"] is False
     assert g["say"] == "Not enough data yet: 3 of 6 approved drafts needed"
     assert g["light_edit"]["rate"] == 1.0  # the rate is still shown, just not believed
@@ -543,19 +542,18 @@ def test_gate_two_is_not_met_until_there_is_enough_to_judge(env, monkeypatch):
     for it in gen(client, cv, count=3).json()["items"]:
         client.post(f"/api/drafts/{it['id']}/action", headers=A, json={"action": "approve"})
 
-    g = client.get("/api/team/metrics", headers=A).json()["gate2"]
+    g = client.get("/api/team/metrics", headers=team).json()["gate2"]
     assert g["met"] is True and "6 approved drafts" in g["say"]
 
 
-def test_metrics_leave_out_what_the_demo_seed_made(env, monkeypatch):
+def test_metrics_leave_out_what_the_demo_seed_made(env):
     """Seeded drafts were approved by a script, so counting them would make
     every rate look perfect."""
-    from app.config import get_settings
     from app.models import Item
 
     client, Session = env
     cv = locked(client, STAT100)
-    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
+    team = {**A, "X-Dev-Roles": "ProjectTeam"}
     fake({"mcq": {"items": [mcq(stem="Written by the model")]}})
     real = gen(client, cv, count=1).json()["items"][0]
     client.post(f"/api/drafts/{real['id']}/action", headers=A, json={"action": "approve"})
@@ -567,40 +565,36 @@ def test_metrics_leave_out_what_the_demo_seed_made(env, monkeypatch):
                     source_chunk_ids=[], model="demo", prompt_version="demo"))
         db.commit()
 
-    assert client.get("/api/team/metrics", headers=A).json()["overall"]["drafts"] == 1
-    both = client.get("/api/team/metrics?include_demo=true", headers=A).json()
+    assert client.get("/api/team/metrics", headers=team).json()["overall"]["drafts"] == 1
+    both = client.get("/api/team/metrics?include_demo=true", headers=team).json()
     assert both["overall"]["drafts"] == 2 and both["demo_excluded"] is False
 
 
-def test_every_number_can_be_opened(env, monkeypatch):
-    from app.config import get_settings
-
+def test_every_number_can_be_opened(env):
     client, _ = env
     cv = locked(client, STAT100)
-    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
+    team = {**A, "X-Dev-Roles": "ProjectTeam"}
     fake({"mcq": {"items": [mcq(stem=f"Open me {i}") for i in (1, 2)]}})
     made = gen(client, cv, count=2).json()["items"]
     client.post(f"/api/drafts/{made[0]['id']}/action", headers=A, json={"action": "approve"})
 
-    m = client.get("/api/team/metrics", headers=A).json()
+    m = client.get("/api/team/metrics", headers=team).json()
     ids = m["overall"]["approved_ids"]
     assert ids == [made[0]["id"]]
-    rows = client.get(f"/api/team/items?ids={','.join(str(i) for i in ids)}", headers=A).json()
+    rows = client.get(f"/api/team/items?ids={','.join(str(i) for i in ids)}", headers=team).json()
     assert [r["id"] for r in rows] == ids
     assert rows[0]["summary"] and rows[0]["course_version_id"] == cv
     assert client.get("/api/team/items?ids=1", headers=B).status_code == 403
 
 
-def test_the_filtered_view_downloads_as_one_file(env, monkeypatch):
-    from app.config import get_settings
-
+def test_the_filtered_view_downloads_as_one_file(env):
     client, _ = env
     cv = locked(client, STAT100)
-    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
+    team = {**A, "X-Dev-Roles": "ProjectTeam"}
     fake({"mcq": {"items": [mcq(stem="In the file")]}})
     gen(client, cv, count=1)
 
-    r = client.get("/api/team/metrics.csv", headers=A)
+    r = client.get("/api/team/metrics.csv", headers=team)
     assert r.status_code == 200
     assert "eduforge_team_metrics.csv" in r.headers["content-disposition"]
     text = r.content.decode("utf-8-sig")

@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from app import jobs, storage, upload_scan
 from app.audit import record
-from app.auth import current_faculty
+from app.auth import Person, current_faculty, current_person, current_team
+from app.auth import roles as auth_roles
 from app.config import get_settings
 from app.db import get_db
 from app.extraction.pipeline import UnsupportedFile
@@ -109,9 +110,12 @@ def health():
 
 
 @router.get("/me", response_model=FacultyOut)
-def me(me: Faculty = Depends(current_faculty)):
-    team = {e.lower() for e in get_settings().team_emails}
-    return FacultyOut(id=me.id, email=me.email, name=me.name, is_team=me.email.lower() in team)
+def me(person: Person = Depends(current_person)):
+    """Who is acting. Roles come from the token, or from the seeded demo
+    account; never from a list of addresses in the configuration."""
+    who = person.faculty
+    return FacultyOut(id=who.id, email=who.email, name=who.name,
+                      is_team=auth_roles.sees_metrics(person.roles))
 
 
 @router.get("/rules")
@@ -135,7 +139,7 @@ async def upload_syllabus(file: UploadFile = File(...), anyway: bool = False, db
         raise HTTPException(413, f"File is larger than {get_settings().max_upload_mb} MB.")
     if not data:
         raise HTTPException(422, "Empty file.")
-    if get_settings().auth_mode == "open" and not anyway:
+    if get_settings().auth_mode == "demo" and not anyway:
         found = upload_scan.university_addresses(file.filename or "", data)
         if found:
             raise HTTPException(409, {"message": upload_scan.WARNING, "can_override": True,
@@ -418,11 +422,6 @@ def carry_over(cv_id: int, body: CarryOverRequest, db: Session = Depends(get_db)
     return _detail(cv)
 
 
-def _team_only(me: Faculty) -> None:
-    if me.email.lower() not in {e.lower() for e in get_settings().team_emails}:
-        raise HTTPException(403, "The metrics dashboard is for the project team (TEAM_EMAILS).")
-
-
 def _filters(course: str | None, item_type: str | None, prompt_version: str | None,
              since: str | None, until: str | None, include_demo: bool):
     from app.metrics import Filters
@@ -443,36 +442,34 @@ def _filters(course: str | None, item_type: str | None, prompt_version: str | No
 @router.get("/team/metrics")
 def team_metrics(course: str | None = None, item_type: str | None = None, prompt_version: str | None = None,
                  since: str | None = None, until: str | None = None, include_demo: bool = False,
-                 db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
+                 db: Session = Depends(get_db), me: Faculty = Depends(current_team)):
     """Plan 2.11: approval rate, edit size, the automatic checks, what the
     syllabus checker found, AI usage and marking agreement, per type, course
-    and prompt version. Team only (TEAM_EMAILS)."""
+    and prompt version. The project team's role, from the token; there is
+    no list of addresses any more."""
     from app import metrics
 
-    _team_only(me)
     return metrics.compute(db, _filters(course, item_type, prompt_version, since, until, include_demo))
 
 
 @router.get("/team/metrics.csv")
 def team_metrics_csv(course: str | None = None, item_type: str | None = None, prompt_version: str | None = None,
                      since: str | None = None, until: str | None = None, include_demo: bool = False,
-                     db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
+                     db: Session = Depends(get_db), me: Faculty = Depends(current_team)):
     """The filtered view as one file, so it can go in a report."""
     from app import metrics
 
-    _team_only(me)
     data = metrics.compute(db, _filters(course, item_type, prompt_version, since, until, include_demo))
     return Response(content=metrics.to_csv(data), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="eduforge_team_metrics.csv"'})
 
 
 @router.get("/team/items")
-def team_items(ids: str = "", db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
+def team_items(ids: str = "", db: Session = Depends(get_db), me: Faculty = Depends(current_team)):
     """The items behind a number on the metrics page, so it can be opened."""
     from app.drafts.schemas import TYPE_LABELS
     from app.models import Item
 
-    _team_only(me)
     wanted = [int(x) for x in ids.split(",") if x.strip().isdigit()][:200]
     if not wanted:
         return []

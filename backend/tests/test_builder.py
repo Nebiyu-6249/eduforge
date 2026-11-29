@@ -218,14 +218,15 @@ def test_program_coverage_and_qa_viewer(env, monkeypatch):
     row = cov["courses"][0]
     assert row["code"] == "STAT 100" and row["cells"]["2"]["strength"] == "high" and cov["uncovered"] == [1, 4]
 
-    qa = {"X-Dev-User": "qa.office@example.edu"}
-    monkeypatch.setattr(get_settings(), "qa_viewer_emails", [qa["X-Dev-User"]])
+    qa = {"X-Dev-User": "coordinator@example.edu", "X-Dev-Roles": "ProgramCoordinator"}
     assert client.get(f"/api/qa/programs/{ge['id']}/coverage", headers=qa).status_code == 200
     assert client.get(f"/api/qa/syllabi/{cv}", headers=qa).json()["record"]["course"]["code"] == "STAT 100"
     # The viewer can never open items, exams or course versions through faculty endpoints.
     assert client.get(f"/api/course-versions/{cv}/drafts", headers=qa).status_code == 403
     assert client.get(f"/api/course-versions/{cv}", headers=qa).status_code == 403
-    assert client.get("/api/auth/whoami", headers=qa).json()["role"] == "viewer"
+    ctx = client.get("/api/auth/context", headers=qa).json()
+    assert ctx["roles"] == ["ProgramCoordinator"] and ctx["can"]["questions"] is False
+    assert ctx["can"]["reports"] is True
     assert client.get("/api/qa/programs", headers=A).status_code == 403  # faculty aren't QA viewers
 
 
@@ -299,8 +300,7 @@ def test_coverage_downloads_as_a_csv_and_a_pdf_and_is_recorded(env, monkeypatch)
         assert ev is not None and ev.detail["program"] == "General Education"
 
     # A read-only viewer may take the same file; it holds no question content.
-    qa = {"X-Dev-User": "qa.office@example.edu"}
-    monkeypatch.setattr(get_settings(), "qa_viewer_emails", [qa["X-Dev-User"]])
+    qa = {"X-Dev-User": "qa.office@example.edu", "X-Dev-Roles": "ProgramCoordinator"}
     assert client.post(f"/api/programs/{ge['id']}/coverage/export", headers=qa,
                        json={"format": "csv"}).status_code == 200
     assert client.get("/api/qa/terms", headers=qa).json() == ["Fall 2026"]

@@ -21,12 +21,19 @@ Set these as environment variables, or in `backend/.env`, which is git-ignored.
 |---|---|
 | `DATABASE_URL` | Postgres URL (SQLite by default for development) |
 | `STORAGE_DIR` | Uploaded files, plus cached page images under `pages/`. Back it up together with the DB. |
-| `AUTH_MODE` | `dev` (header sign-in, never in production), `open` (hosted prototype: no sign-in, everyone is the shared account `OPEN_ACCESS_EMAIL`/`OPEN_ACCESS_NAME`), or `sso` |
+| `APP_ENV` | `development` or `production`. Only `development` allows the header sign-in, and only there may the demo run without an access code. |
+| `AUTH_MODE` | `demo` (hosted prototype: a shared access code, then pick a role), `entra` (Microsoft Entra ID), or `dev` (the `X-Dev-User` header; refused unless `APP_ENV=development`) |
+| `DEMO_ACCESS_CODE` | The shared code in front of the demo. **The server refuses to start in `demo` mode on a hosted instance without it.** Set it on the host, never in the repository. It is not authentication: it says nothing about who the visitor is and grants nothing, it only stops the link being walked into. |
+| `DEMO_ACCESS_COOKIE_DAYS` | How long the code is remembered (default 7). |
+| `ALLOW_IDENTITY_SWITCHING` | Whether a visitor may change role from the header without signing out. On for the demo: it is the only way to see the tool from more than one side. |
+| `DEMO_AUTO_USER` | A role name to act as, skipping the picker. **Local use only**; the server refuses to start with it set on a hosted instance. |
+| `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` | From the app registration IT issues. **The server refuses to start in `entra` mode without both.** |
+| `ENTRA_AUDIENCE` | The Application ID URI, only when it is not `api://<client-id>`. |
+| `ENTRA_SCOPE` | The delegated scope, `access_as_user` by default. |
+| `ENTRA_INSTANCE` | `https://login.microsoftonline.com` unless your tenant is somewhere else. |
 | `NOTICE` | Banner text under the top bar, e.g. "Prototype: use made-up data only" |
 | `STORAGE_BACKEND` | `fs` (files under `STORAGE_DIR`) or `db` (uploaded files in the database, for hosts that wipe their disk on restart, such as Render's free tier) |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI` | University SSO (plan H.1). The redirect URI must be registered with IT and end in `/api/auth/callback`. |
-| `OIDC_ALLOWED_DOMAINS` | e.g. `["aurak.ac.ae"]` |
-| `SESSION_SECRET` | 32+ random bytes; changing it signs everyone out |
+| `SESSION_SECRET` | 32+ random bytes; signs the access cookie and the demo identity. Changing it asks everyone for the code again. |
 | `COOKIE_SECURE=true`, `FRONTEND_URL`, `CORS_ORIGINS` | Production behind HTTPS. `FRONTEND_URL` is where the API sends a browser back after an external sign-in (university SSO, Blackboard OAuth), so it must be the address people actually use. `CORS_ORIGINS` lists every address allowed to call the API: while two front ends are served, both belong in it. |
 | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL` | Model gateway (D10). Providers: `ollama`, `gemini`, `groq`, `openrouter`, `openai_compat` |
 | `LLM_EMBED_MODEL` | Embedding model; empty = built-in local embedder |
@@ -34,9 +41,7 @@ Set these as environment variables, or in `backend/.env`, which is git-ignored.
 | `LLM_NO_RETENTION` | Set `true` **only** for a provider contracted not to retain or train on inputs. Until then, past exams and exam items never go to a hosted model (plan 14.10). |
 | `WORKER_MODE` | `external` in production (separate worker), `inline` for a single dev machine |
 | `SANDBOX_MODE` | `docker` in production (code exercises; student code in Phase 4); never `subprocess` there |
-| `TEAM_EMAILS` | Who can open the team metrics page. It lives under the profile menu as "Project team: metrics", not in the main menu. |
 | `GATE2_MIN_APPROVED` | How many approved drafts gate 2 needs before a light-edit rate is believed (default 30). Below it the page says how many are still needed rather than showing a green gate. |
-| `QA_VIEWER_EMAILS` | Read-only QA/accreditation accounts (plan 3.12): program coverage and syllabi, never items or exams |
 | `GRADING_ENABLED` | Phase 4 Grading Assist. Leave `false` until the university's data-protection approval (13.D). While off, every grading route answers 403 and V13 doesn't run. |
 | `IDENTITY_KEY` | Required when grading is on. A Fernet key that encrypts student identities at rest. Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. **Keep it separate from the DB backups.** Losing it makes stored identities unreadable; leaking it together with a backup exposes them. |
 | `GRADING_LLM_APPROVED` | `true` only when the configured provider/hosting is the one named in the data-protection approval. When off, answer-key and code marking still run, but open answers get no suggestion. |
@@ -56,21 +61,28 @@ The Vercel project is **not** connected to the GitHub repository, so a push
 never deploys the frontend by itself. Connect it only if you want that; until
 then the CLI is the only way the frontend changes.
 
-`frontend/vercel.json` holds the single-page rewrite (so a deep link such as
-`/v/2/quiz/6` opens on a refresh) and the cache headers: built assets carry a
-content hash so they are cached for a year, while the page that names them is
-never cached. The backend URL is a production environment variable on the
-project, `VITE_API_URL`, not a committed file:
+`frontend/vercel.json` holds three things: the rewrite that sends `/api/...`
+to Render, the single-page rewrite under it (so a deep link such as
+`/v/2/quiz/6` opens on a refresh), and the cache headers, where built assets
+carry a content hash so they are cached for a year while the page that names
+them is never cached. The API rule has to stay above the catch-all, or every
+API call is answered with the app's own HTML.
+
+**`VITE_API_URL` must not be set on the Vercel project.** With it set the app
+calls Render directly, the browser sees a second origin, and the access-code
+cookie becomes third-party, which browsers do not send back: the site then sits
+on the code screen for ever. Without it the app calls relative `/api` paths and
+Vercel forwards them.
 
 ```
 cd frontend
-npx vercel env ls                     # what is set
-npx vercel env add VITE_API_URL --environment production --value <url>
+npx vercel env ls                     # should list no VITE_API_URL
 ```
 
-**Both front ends must be in `CORS_ORIGINS`** while the old Netlify build is
-still being served, or the browser refuses every API call and the app falls
-back to its development sign-in screen.
+`CORS_ORIGINS` no longer carries the hosted site, because the browser never
+makes a cross-origin call to the API. It still matters for local development.
+The old Netlify build does call across origins and will not get past the access
+code; that site is finished, and `docs/phase-c-notes.md` says why.
 
 ## Looking after the public demo
 
@@ -96,13 +108,43 @@ own delete actions: a course from My courses, a quiz from Quizzes and exams, a
 class from Marking. Deleting a course takes its stored file bytes with it
 (`stored_blob`), which `tests/test_delete_course.py` checks.
 
-While `AUTH_MODE=open`, a syllabus that names an `aurak.ac.ae` address is held
+While `AUTH_MODE=demo`, a syllabus that names an `aurak.ac.ae` address is held
 back once at upload with a warning and an "Upload anyway" button. It is a
 warning, not a block: somebody may have a reason, and a tool that only says no
 gets worked around.
 
 **Do not push while a rebuild is running.** Render auto-deploys on every push
 to `main`, which restarts the service and stops whatever job is in flight.
+
+## Signing in
+
+All of it is in `backend/app/auth/`, behind one interface, so nothing else
+knows which mode is running. Three modes:
+
+| Mode | Who it is for | How somebody is identified |
+|---|---|---|
+| `demo` | the hosted prototype | a shared access code, then a visitor picks one of three seeded roles |
+| `entra` | production | Microsoft Entra ID: the browser signs in, the API validates the access token |
+| `dev` | a developer's machine and the tests | the `X-Dev-User` header, plus `X-Dev-Roles` to try a role |
+
+Roles are `Faculty`, `ProgramCoordinator` and `ProjectTeam`. In `entra` mode
+they come from the token's `roles` claim and are never read from our database:
+granting one is IT's act. Somebody signed in with no role sees one sentence
+asking them to speak to IT. The two lists of addresses that used to decide
+this, `TEAM_EMAILS` and `QA_VIEWER_EMAILS`, are gone.
+
+To try a role locally:
+
+```
+curl -H "X-Dev-User: me@example.edu" -H "X-Dev-Roles: ProjectTeam" localhost:8000/api/me
+```
+
+**Turning Entra on** once IT has answered: set `AUTH_MODE=entra`,
+`ENTRA_TENANT_ID` and `ENTRA_CLIENT_ID`, and clear `VITE_API_URL` on the
+frontend so it calls the API through the same-origin proxy. Nothing else
+changes; the rest of the application never knew which mode it was in.
+`docs/entra-registration.md` is the request to IT, and
+`docs/decisions-sign-in.md` says why the demo works the way it does.
 
 ## Routine tasks
 

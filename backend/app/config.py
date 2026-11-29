@@ -26,20 +26,45 @@ class Settings(BaseSettings):
     storage_backend: str = "fs"
     max_upload_mb: int = 20
 
-    # "dev": trust the X-Dev-User header (local development only).
-    # "sso": University SSO (OIDC) — not implemented yet; see app/auth.py.
-    auth_mode: str = "dev"  # dev | open | sso
-    open_access_email: str = "demo.faculty@prototype.eduforge"
-    open_access_name: str = "Demo Faculty"
+    # Which world this instance is running in. "development" is the only one
+    # where the header sign-in is allowed, and the only one where the hosted
+    # demo may run without an access code.
+    app_env: str = "production"  # development | production
+
+    # How somebody is identified (app/auth/):
+    #   "demo"   the hosted prototype: a shared access code, then pick a role.
+    #            No password, synthetic data only, every permission still
+    #            enforced in the API.
+    #   "entra"  Microsoft Entra ID. The browser signs in; the API validates
+    #            the access token and reads roles from it.
+    #   "dev"    the X-Dev-User header. Local development and tests only;
+    #            refused unless APP_ENV=development.
+    auth_mode: str = "demo"  # demo | entra | dev
     # Shown as a banner in the UI (e.g. "Prototype: use made-up data only"); empty = none.
     notice: str = ""
-    # SSO (plan H.1): OpenID Connect against the university identity provider.
-    oidc_issuer: str = ""          # e.g. https://login.microsoftonline.com/<tenant>/v2.0
-    oidc_client_id: str = ""
-    oidc_client_secret: str | None = None
-    oidc_redirect_uri: str = "http://localhost:8000/api/auth/callback"
-    oidc_allowed_domains: list[str] = []  # e.g. ["aurak.ac.ae"]; empty = any
-    session_secret: str = ""        # random 32+ bytes; required in sso mode
+
+    # ---- the hosted demo ------------------------------------------------- #
+    # The shared code in front of the demo. It is not authentication: it says
+    # nothing about who the visitor is and grants nothing. It only stops a
+    # public URL from being walked into. Set on the host, never committed.
+    demo_access_code: str = ""
+    demo_access_cookie_days: int = 7
+    # Whether a visitor may change role from the header without signing out.
+    # On for the demo: it is the only way to see the tool from more than one side.
+    allow_identity_switching: bool = True
+    # Skip the role picker and act as this demo account. Local use only; the
+    # docs say never to set it on a hosted instance.
+    demo_auto_user: str = ""
+
+    # ---- Entra ID --------------------------------------------------------- #
+    entra_instance: str = "https://login.microsoftonline.com"
+    entra_tenant_id: str = ""
+    entra_client_id: str = ""
+    # The Application ID URI, when it is not the default api://{client-id}.
+    entra_audience: str = ""
+    entra_scope: str = "access_as_user"
+
+    session_secret: str = ""        # random 32+ bytes; signs the access cookie
     cookie_secure: bool = False     # true behind HTTPS
     frontend_url: str = "http://localhost:5173"
 
@@ -72,12 +97,9 @@ class Settings(BaseSettings):
     sandbox_mode: str = "auto"
 
     # The project team (plan 2.11 metrics dashboard is "for the team, not faculty").
-    team_emails: list[str] = []
-    # Gate 2 is only met once there is enough evidence to mean anything:
-    # this many approved drafts, as well as the light-edit rate.
+    # Who they are is a role now, not a list of addresses; this is only how much
+    # evidence gate 2 needs before the light-edit rate means anything.
     gate2_min_approved: int = 30
-    # Read-only QA/accreditation viewers (plan 3.12): see coverage and syllabi, never items/exams.
-    qa_viewer_emails: list[str] = []
 
     # Phase 4 Grading & Feedback Assist (plan 14.7). Off until the university's
     # data-protection approval (13.D) exists. When off, every grading route
