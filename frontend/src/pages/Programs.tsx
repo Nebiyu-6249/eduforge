@@ -361,7 +361,9 @@ function CourseTab() {
         <section className="card stack-tight">
           <h2>Grade weight per learning outcome</h2>
           <p className="small muted" style={{ marginTop: 0 }}>{cov.weight_note}</p>
-          <div className="scroll-x">
+          {/* A box that scrolls has to be reachable by keyboard, or the only
+              way to read the right-hand columns is a mouse. */}
+          <div className="scroll-x" tabIndex={0} role="region" aria-label="Grade weight per learning outcome">
             <table className="grid">
               <thead><tr><th>Number</th><th>Learning outcome</th><th>Weight</th><th>Measured by</th></tr></thead>
               <tbody>
@@ -388,7 +390,7 @@ function CourseTab() {
             {qc.approved} approved question{qc.approved === 1 ? "" : "s"} in this course&apos;s bank, by learning
             outcome and by the kind of thinking they ask for.
           </p>
-          <div className="scroll-x">
+          <div className="scroll-x" tabIndex={0} role="region" aria-label="Questions written so far, by learning outcome">
             <table className="grid">
               <thead><tr><th>Outcome</th><th>Questions</th><th>Kinds of thinking</th><th /></tr></thead>
               <tbody>
@@ -415,7 +417,7 @@ function CourseTab() {
           </div>
 
           <h3>By week</h3>
-          <div className="scroll-x">
+          <div className="scroll-x" tabIndex={0} role="region" aria-label="Questions written so far, by week">
             <table className="grid">
               <thead><tr><th>Week</th><th>Topic</th><th>Questions</th><th /></tr></thead>
               <tbody>
