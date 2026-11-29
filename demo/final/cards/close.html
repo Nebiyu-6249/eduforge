@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>What comes next</title>
+<link rel="stylesheet" href="base.css" />
+<style>
+  .inner { display: grid; gap: 46px; justify-items: center; }
+  .next { display: grid; gap: 16px; justify-items: start; }
+  .next .item { display: flex; align-items: baseline; gap: 16px; font-size: 30px; color: var(--body); }
+  .next .item .tick { width: 10px; height: 10px; border-radius: 3px; background: var(--brand); flex: none;
+                      transform: translateY(-3px); }
+  .links { display: flex; gap: 46px; font-size: 26px; color: var(--muted); }
+  .links b { font-weight: 600; color: var(--ink); }
+  .sign { display: grid; gap: 20px; justify-items: center; text-align: center; }
+  .sign .line { font-size: 42px; font-weight: 700; color: var(--ink); }
+  .sign .line em { font-style: normal; color: var(--brand); }
+  .mark { width: 76px; height: 76px; border-radius: 17px; font-size: 29px; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="inner">
+      <div class="next">
+        <div class="item in" style="animation-delay: 0ms"><span class="tick"></span>A faculty pilot</div>
+        <div class="item in" style="animation-delay: 260ms"><span class="tick"></span>University sign-in (Entra ID) and Blackboard, once IT approves</div>
+        <div class="item in" style="animation-delay: 520ms"><span class="tick"></span>Marking real student work, after data-protection approval</div>
+      </div>
+
+      <div class="links in" style="animation-delay: 900ms">
+        <span><b>eduforge-aurak.vercel.app</b></span>
+        <span><b>github.com/Nebiyu-6249/eduforge</b></span>
+      </div>
+
+      <div class="sign">
+        <div class="mark in" style="animation-delay: 1200ms">EF</div>
+        <div class="line in" style="animation-delay: 1400ms">EduForge: faster preparation, <em>with the teacher in control</em></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

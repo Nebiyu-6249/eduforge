@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>The idea</title>
+<link rel="stylesheet" href="base.css" />
+<style>
+  .inner { display: grid; gap: 70px; justify-items: center; }
+
+  .flow { display: flex; align-items: center; gap: 0; width: 100%; justify-content: center; }
+  .step {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 22px 26px; font-size: 27px; font-weight: 600; color: var(--ink);
+    box-shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 8px 20px rgb(16 24 40 / 5%);
+    white-space: nowrap;
+  }
+  .step.last { border-color: var(--brand); color: var(--brand); }
+  .arrow { width: 54px; height: 2px; background: var(--line); position: relative; flex: none; }
+  .arrow::after {
+    content: ""; position: absolute; right: 0; top: -4px;
+    border-left: 9px solid var(--line); border-top: 5px solid transparent; border-bottom: 5px solid transparent;
+  }
+
+  .rule-line {
+    display: grid; gap: 18px; justify-items: center; text-align: center;
+  }
+  .rule-line .big {
+    font-size: 44px; font-weight: 700; color: var(--ink); line-height: 1.25; max-width: 1180px;
+  }
+  .rule-line .big em { font-style: normal; color: var(--brand); }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="inner">
+      <div class="flow">
+        <div class="step in" style="animation-delay: 0ms">Upload syllabus</div>
+        <div class="arrow in" style="animation-delay: 120ms"></div>
+        <div class="step in" style="animation-delay: 240ms">Check</div>
+        <div class="arrow in" style="animation-delay: 360ms"></div>
+        <div class="step in" style="animation-delay: 480ms">Confirm</div>
+        <div class="arrow in" style="animation-delay: 600ms"></div>
+        <div class="step in" style="animation-delay: 720ms">Generate</div>
+        <div class="arrow in" style="animation-delay: 840ms"></div>
+        <div class="step in" style="animation-delay: 960ms">Review</div>
+        <div class="arrow in" style="animation-delay: 1080ms"></div>
+        <div class="step last in" style="animation-delay: 1200ms">Export</div>
+      </div>
+
+      <div class="rule-line">
+        <div class="rule grow" style="animation-delay: 1500ms"></div>
+        <div class="big in" style="animation-delay: 1700ms">
+          Everything the AI writes stays a draft<br />until <em>a named teacher approves it</em>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

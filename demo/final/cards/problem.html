@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>The problem</title>
+<link rel="stylesheet" href="base.css" />
+<style>
+  .inner { display: grid; gap: 34px; }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; }
+  .card { display: grid; gap: 14px; align-content: start; min-height: 290px; }
+  .num { font-size: 21px; font-weight: 700; color: var(--brand); letter-spacing: 0.06em; }
+
+  /* The contradiction, shown rather than described. */
+  .clash { display: grid; gap: 10px; margin-top: 4px; }
+  .clash .line { display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
+                 border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+  .clash .where { font-size: 21px; color: var(--muted); }
+  .clash .pc { font-size: 32px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .clash .line.odd .pc { color: var(--brand); }
+
+  .foot { display: flex; align-items: center; gap: 18px; justify-content: center;
+          font-size: 27px; color: var(--body); text-align: center; }
+  .foot .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gold); flex: none; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="inner">
+      <div class="row">
+        <div class="card in" style="animation-delay: 0ms">
+          <div class="num">01</div>
+          <div class="big">Questions written by hand</div>
+          <div class="note">Quizzes, assignments and answer keys, written from scratch every term.</div>
+        </div>
+
+        <div class="card in" style="animation-delay: 700ms">
+          <div class="num">02</div>
+          <div class="big">Syllabi that contradict themselves</div>
+          <div class="clash">
+            <div class="line"><span class="where">Weight table</span><span class="pc">Midterm 25%</span></div>
+            <div class="line odd"><span class="where">Weekly plan</span><span class="pc">Midterm 20%</span></div>
+          </div>
+        </div>
+
+        <div class="card in" style="animation-delay: 1400ms">
+          <div class="num">03</div>
+          <div class="big">Outcomes to trace for accreditation</div>
+          <div class="note">Every assessment back to a course outcome, and on to a program outcome.</div>
+        </div>
+      </div>
+
+      <div class="foot in" style="animation-delay: 2200ms">
+        <span class="dot"></span>
+        General AI chat: doesn't know the syllabus, doesn't check its answers, no review trail
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Results</title>
+<link rel="stylesheet" href="base.css" />
+<style>
+  .inner { display: grid; gap: 40px; justify-items: center; }
+  .head { display: grid; gap: 16px; justify-items: center; text-align: center; }
+  .row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 26px; width: 100%; }
+  .card { display: grid; gap: 10px; align-content: center; min-height: 170px; }
+  .figure { font-size: 58px; font-weight: 800; color: var(--brand); letter-spacing: -0.02em;
+            font-variant-numeric: tabular-nums; line-height: 1; }
+  .card .note { font-size: 26px; color: var(--body); }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="inner">
+      <div class="head">
+        <h2 class="in" style="animation-delay: 0ms">Behind the screens</h2>
+        <div class="rule grow" style="animation-delay: 200ms"></div>
+      </div>
+
+      <div class="row">
+        <div class="card in" style="animation-delay: 450ms">
+          <div class="figure">256 + 19</div>
+          <div class="note">backend and client tests passing</div>
+        </div>
+        <div class="card in" style="animation-delay: 750ms">
+          <div class="figure">4 of 4</div>
+          <div class="note">real AURAK syllabi: every known issue found</div>
+        </div>
+        <div class="card in" style="animation-delay: 1050ms">
+          <div class="figure">496 / 496</div>
+          <div class="note">test fields extracted correctly</div>
+        </div>
+        <div class="card in" style="animation-delay: 1350ms">
+          <div class="figure">0</div>
+          <div class="note">accessibility violations, WCAG 2.1 AA, desktop and phone</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
