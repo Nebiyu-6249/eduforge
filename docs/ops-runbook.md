@@ -57,6 +57,13 @@ Set these as environment variables, or in `backend/.env`, which is git-ignored.
 | Frontend (old) | https://eduforge-aurak.netlify.app | Not deployed to any more; Netlify refuses new deploys on this account. Its config is kept, and the last build is still served |
 | Backend | https://eduforge-api-muqc.onrender.com | Auto-deploys on every push to `main`; `render deploys create srv-dbnd4e3l550s73esohk0 --wait` forces one |
 
+**Render's health check path must be `/api/health`.** It is the one route,
+with the access-code endpoint, that answers before the code has been entered.
+It was left pointing at `/api/auth/config` from the days of the SSO branch; the
+first deploy of the sign-in work built and started correctly, failed its health
+check for fifteen minutes against a route that no longer exists, and was rolled
+back. The service runs fine and the deploy still never goes live.
+
 The Vercel project is **not** connected to the GitHub repository, so a push
 never deploys the frontend by itself. Connect it only if you want that; until
 then the CLI is the only way the frontend changes.
