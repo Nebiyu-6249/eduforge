@@ -777,6 +777,23 @@ label:focus-within > .button-like { outline: 2px solid var(--brand); outline-off
    well past a phone screen. */
 select { max-width: 100%; }
 
+/* A label and its field on one line. */
+.field-inline { display: flex; align-items: center; gap: var(--s2); }
+.field-inline > .lbl { margin: 0; white-space: nowrap; }
+
+/* The demo's role switcher, in the top bar. At phone width the bar has no room
+   for it, so it moves into the profile menu instead: see .pop-roles below. */
+.switcher { flex: none; min-width: 0; }
+.switcher select { width: auto; min-width: 0; padding-top: 7px; padding-bottom: 7px; }
+.pop-roles { display: none; padding: var(--s3); border-top: 1px solid var(--line-soft); }
+.pop-roles .lbl { margin: 0 0 6px; }
+.pop-roles [role="group"] { display: flex; flex-wrap: wrap; gap: 6px; }
+.pop-role {
+  padding: 6px 10px; border: 1px solid var(--field-line); border-radius: var(--radius);
+  background: var(--surface); font-size: 13px; cursor: pointer;
+}
+.pop-role[aria-current="true"] { border-color: var(--brand); background: var(--brand-tint); color: var(--brand); }
+
 /* ---- responsive -------------------------------------------------------- */
 @media (max-width: 1100px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -801,6 +818,10 @@ select { max-width: 100%; }
   .grid-4, .grid-2 { grid-template-columns: 1fr; }
   .page-head .actions { width: 100%; }
   .profile .who { display: none; }
+  /* The top bar is full at this width, and a bar that overflows takes the whole
+     page sideways with it. The roles move into the profile menu. */
+  .switcher { display: none; }
+  .pop-roles { display: block; }
   .fields, .dlg-grid { grid-template-columns: 1fr; }
   .dlg-entry-grid { grid-template-columns: 1fr 1fr; }
   .mix-row { grid-template-columns: 1fr; gap: var(--s2); }

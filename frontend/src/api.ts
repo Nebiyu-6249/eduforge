@@ -20,7 +20,11 @@ import type {
   VersionSummary,
 } from "./types";
 
-const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000";
+import { getBearer } from "./auth";
+
+// Empty means "this origin": the API is proxied at /api, so the browser
+// never sees a second origin and a cookie is first-party.
+const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
 const USER_KEY = "eduforge.devUser";
 
 export interface DevUser {
@@ -36,6 +40,16 @@ export function getUser(): DevUser | null {
 export function setUser(u: DevUser | null) {
   if (u) localStorage.setItem(USER_KEY, JSON.stringify(u));
   else localStorage.removeItem(USER_KEY);
+}
+
+/** What identifies this request: the Entra token where there is one, the
+    development header otherwise. In demo mode it is the cookie, which the
+    browser sends on its own. */
+function authHeaders(): Record<string, string> {
+  const token = getBearer();
+  if (token) return { Authorization: `Bearer ${token}` };
+  const u = getUser();
+  return u ? { "X-Dev-User": u.email, "X-Dev-Name": u.name } : {};
 }
 
 export class ApiError extends Error {
@@ -56,12 +70,7 @@ export class ApiError extends Error {
 }
 
 async function call<T>(method: string, path: string, body?: unknown, isForm = false): Promise<T> {
-  const u = getUser();
-  const headers: Record<string, string> = {};
-  if (u) {
-    headers["X-Dev-User"] = u.email;
-    headers["X-Dev-Name"] = u.name;
-  }
+  const headers: Record<string, string> = { ...authHeaders() };
   if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   const res = await fetch(BASE + path, {
     credentials: "include",
@@ -89,11 +98,7 @@ export function uploadWithProgress<T>(path: string, fd: FormData,
     const xhr = new XMLHttpRequest();
     xhr.open("POST", BASE + path);
     xhr.withCredentials = true;
-    const u = getUser();
-    if (u) {
-      xhr.setRequestHeader("X-Dev-User", u.email);
-      xhr.setRequestHeader("X-Dev-Name", u.name);
-    }
+    for (const [k, v] of Object.entries(authHeaders())) xhr.setRequestHeader(k, v);
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded, e.total); };
     xhr.onerror = () => reject(new ApiError(0, "The upload stopped: check your connection and try again."));
     xhr.onload = () => {
@@ -153,8 +158,7 @@ export const api = {
   carryOver: (id: number, fromId: number) =>
     call<VersionDetail>("POST", `/api/course-versions/${id}/carry-over`, { from_version_id: fromId }),
   async download(path: string, fallbackName: string) {
-    const u = getUser();
-    const res = await fetch(BASE + path, { credentials: "include", headers: u ? { "X-Dev-User": u.email } : {} });
+    const res = await fetch(BASE + path, { credentials: "include", headers: authHeaders() });
     if (!res.ok) throw new ApiError(res.status, "Download failed.");
     const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? fallbackName;
     const a = document.createElement("a");
@@ -192,8 +196,7 @@ export const api = {
   reindexMaterial: (id: number) => call<Job>("POST", `/api/materials/${id}/reindex`),
   deleteMaterial: (id: number) => call<void>("DELETE", `/api/materials/${id}`),
   async figure(id: number): Promise<string> {
-    const u = getUser();
-    const res = await fetch(`${BASE}/api/drafts/${id}/figure.png`, { credentials: "include", headers: u ? { "X-Dev-User": u.email } : {} });
+    const res = await fetch(`${BASE}/api/drafts/${id}/figure.png`, { credentials: "include", headers: authHeaders() });
     if (!res.ok) throw new ApiError(res.status, "No figure image.");
     return URL.createObjectURL(await res.blob());
   },
@@ -276,11 +279,10 @@ export const api = {
     call<any>("POST", `/api/lms/links/${link}/passback`, { form_id, section_id, dry_run, overwrite }),
   lmsSyncs: (link: number) => call<any[]>("GET", `/api/lms/links/${link}/syncs`),
   async postDownload(path: string, body: unknown, fallback: string) {
-    const u = getUser();
     const res = await fetch(BASE + path, {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json", ...(u ? { "X-Dev-User": u.email } : {}) },
+      headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify(body),
     });
     if (!res.ok) {
@@ -308,7 +310,6 @@ export const api = {
     call<any>("GET", `/api/${qa ? "qa/" : ""}programs/${id}/coverage${term ? `?term=${encodeURIComponent(term)}` : ""}`),
   qaPrograms: () => call<{ id: number; name: string }[]>("GET", "/api/qa/programs"),
   qaSyllabi: (term?: string) => call<any[]>("GET", `/api/qa/syllabi${term ? `?term=${encodeURIComponent(term)}` : ""}`),
-  whoami: () => call<{ email: string; name: string; role: "faculty" | "viewer" }>("GET", "/api/auth/whoami"),
   item: (id: number) => call<DraftItem>("GET", `/api/drafts/${id}`),
   grounding: (id: number) => call<Grounding>("GET", `/api/drafts/${id}/grounding`),
   editItem: (id: number, patch: { tags?: object; body?: object; answer_key?: object | null; feedback?: object | null; notes?: string }) =>
@@ -321,20 +322,18 @@ export const api = {
     api.postDownload(`/api/course-versions/${cv}/export`, { format, part, item_ids: itemIds ?? null },
       `${part === "key" ? "answer_key" : "question_paper"}.${format}`),
   async pageImage(cv: number, page: number): Promise<string> {
-    const u = getUser();
     const res = await fetch(`${BASE}/api/course-versions/${cv}/source/pages/${page}`, {
       credentials: "include",
-      headers: u ? { "X-Dev-User": u.email } : {},
+      headers: authHeaders(),
     });
     if (!res.ok) throw new ApiError(res.status, "Could not load the page image.");
     return URL.createObjectURL(await res.blob());
   },
   sourceUrl: (id: number) => `${BASE}/api/course-versions/${id}/source`,
   async downloadSource(id: number, filename: string) {
-    const u = getUser();
     const res = await fetch(`${BASE}/api/course-versions/${id}/source`, {
       credentials: "include",
-      headers: u ? { "X-Dev-User": u.email } : {},
+      headers: authHeaders(),
     });
     if (!res.ok) throw new ApiError(res.status, "Could not download the source file.");
     const blob = await res.blob();
@@ -357,18 +356,3 @@ export async function waitJob(id: number, onProgress?: (j: Job) => void, interva
   }
 }
 
-/** Which sign-in the server uses: "dev" (header) or "sso" (university, cookie). */
-export async function authConfig(): Promise<{ mode: string; login_url: string | null; notice?: string | null }> {
-  try {
-    const res = await fetch(`${BASE}/api/auth/config`, { credentials: "include" });
-    return res.ok ? await res.json() : { mode: "dev", login_url: null };
-  } catch {
-    return { mode: "dev", login_url: null }; // older server or network error: never hang on "Loading…"
-  }
-}
-
-export const ssoLoginUrl = (next = "/") => `${BASE}/api/auth/login?next=${encodeURIComponent(next)}`;
-
-export async function ssoLogout(): Promise<void> {
-  await fetch(`${BASE}/api/auth/logout`, { method: "POST", credentials: "include" });
-}
