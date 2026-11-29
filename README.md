@@ -123,8 +123,8 @@ and the answers as CSV.
 
 | Part | Where | Notes |
 |---|---|---|
-| Frontend | https://eduforge-aurak.vercel.app (Vercel) | Built with `VITE_API_URL` set to the backend URL; `frontend/vercel.json` sends every path to the app and sets the cache headers |
-| Frontend (old) | https://eduforge-aurak.netlify.app (Netlify) | Still served, but no longer deployed to: Netlify refuses new deploys on this account. Its config is kept so it can be used again |
+| Frontend | https://eduforge-aurak.vercel.app (Vercel) | `frontend/vercel.json` forwards `/api` to the backend, sends every other path to the app, and sets the cache headers. The browser sees one origin, so the sign-in cookies are first-party |
+| Frontend (old) | https://eduforge-aurak.netlify.app (Netlify) | Finished. Netlify refuses new deploys on this account, and its build calls the API across origins, so the access-code cookie never comes back and the site sits on the code screen. Its config is kept but it is not the prototype |
 | Backend | https://eduforge-api-muqc.onrender.com (Render, free web service, Frankfurt) | Built from `backend/Dockerfile` on every push to `main`. Sleeps after ~15 min idle; the first request then takes about a minute |
 | Database | Render Postgres 16 `eduforge-db` (free) | **The free database expires on 7 Dec 2026.** Upgrade it in Render before then to keep the data |
 
@@ -133,21 +133,22 @@ Prototype settings on Render:
 - `STORAGE_BACKEND=db`: uploads live in Postgres, because the free disk is wiped on restart.
 - Grading Assist is on, with rubric suggestions through Gemini, and the Blackboard connection runs in mock mode. A banner asks users for sample syllabi and made-up student data only.
 
-**Everything on it is published.** There is no sign-in, so any syllabus, slide
-or question uploaded to it can be read and downloaded by anyone with the link.
+**The access code is not a sign-in.** It says nothing about who the visitor
+is and grants nothing; it only stops the link being walked into. Anyone given
+the code can read and download every syllabus, slide and question on the site.
 Keep it to invented courses, and check that it has stayed that way:
 
 ```bash
-cd backend && uv run python -m scripts.audit_demo_data
+cd backend && EDUFORGE_ACCESS_CODE=... uv run python -m scripts.audit_demo_data
 ```
 
 `scripts/rebuild_demo.py` puts the demo back from synthetic syllabuses. Both
 are described in [`docs/ops-runbook.md`](docs/ops-runbook.md).
 
 Redeploying:
-- **Frontend:** `cd frontend && npx vercel deploy --prod`. Vercel builds the site itself with `npm run build`; the backend URL comes from the `VITE_API_URL` production environment variable on the project, not from a committed file. If the folder is not linked yet: `npx vercel link --yes --project eduforge-aurak --scope nebiyu1`. The GitHub repository is deliberately **not** connected, so a push never deploys the frontend on its own.
+- **Frontend:** `cd frontend && npx vercel deploy --prod`. Vercel builds the site itself with `npm run build`. **`VITE_API_URL` must stay unset on the project**: with it set the app calls the backend's own domain, the browser sees a second origin, and the access-code cookie is never sent back. If the folder is not linked yet: `npx vercel link --yes --project eduforge-aurak --scope nebiyu1`. The GitHub repository is deliberately **not** connected, so a push never deploys the frontend on its own.
 - **Backend:** Render auto-deploys on every push to `main`. `render deploys create srv-dbnd4e3l550s73esohk0 --wait` forces one. A deploy restarts the service, which stops any job in flight, so do not push while a long run (writing a quiz, marking a class) is going on.
-- **Access:** Netlify's team login protection is switched off for this site so anyone with the link can open it. New sites in the team inherit it, so it's on by default.
+- **Health check:** Render's health check path must be `/api/health`. It is one of the two routes that answer before the access code; a deploy pointed anywhere else starts correctly and then times out against a route it cannot reach.
 
 ## Run it locally (no Docker needed)
 
