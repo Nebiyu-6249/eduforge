@@ -12,17 +12,36 @@ from tests.synth.specs import STAT100
 from tests.test_api_workflow import upload
 
 
-def test_open_mode_needs_no_sign_in(env, monkeypatch):
+def test_the_hosted_demo_asks_for_a_role_rather_than_a_password(env, monkeypatch):
+    """No sign-in on the prototype, but not nobody either: a visitor says which
+    role they are looking at it as, and every permission is still checked."""
     client, _ = env
     s = get_settings()
-    monkeypatch.setattr(s, "auth_mode", "open")
+    monkeypatch.setattr(s, "auth_mode", "demo")
     monkeypatch.setattr(s, "notice", "Prototype: use made-up data only.")
-    cfg = client.get("/api/auth/config").json()
-    assert cfg["mode"] == "open" and cfg["notice"].startswith("Prototype")
-    me = client.get("/api/me").json()  # no header, no cookie
-    assert me["email"] == s.open_access_email and me["name"] == "Demo Faculty"
-    # Everyone is the same shared account, whatever they send.
-    assert client.get("/api/me", headers={"X-Dev-User": "someone@else.edu"}).json()["email"] == s.open_access_email
+
+    state = client.get("/api/auth/access").json()
+    assert state["mode"] == "demo" and state["code_required"] is False
+    assert state["notice"].startswith("Prototype")
+    assert [r["role"] for r in state["demo"]["roles"]] == ["Faculty", "ProgramCoordinator", "ProjectTeam"]
+
+    # Until a role is picked, nothing answers.
+    assert client.get("/api/me").status_code == 401
+    ctx = client.get("/api/auth/context").json()
+    assert ctx["signed_in"] is False and ctx["error"] == "pick_a_role"
+
+    assert client.post("/api/auth/demo-identity", json={"role": "Faculty"}).json()["role"] == "Faculty"
+    me = client.get("/api/me").json()
+    assert me["email"] == "demo.teacher@prototype.eduforge" and me["is_team"] is False
+    assert client.get("/api/team/metrics").status_code == 403
+
+    # Switching role needs no sign-out, and the new role is the one that counts.
+    client.post("/api/auth/demo-identity", json={"role": "ProjectTeam"})
+    assert client.get("/api/me").json()["is_team"] is True
+    client.post("/api/auth/demo-identity", json={"role": "ProgramCoordinator"})
+    assert client.get("/api/course-versions").status_code == 403
+
+    assert client.post("/api/auth/demo-identity", json={"role": "Nonsense"}).status_code == 422
 
 
 def test_db_storage_survives_a_wiped_disk(env, monkeypatch):

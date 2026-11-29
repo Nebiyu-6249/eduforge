@@ -96,7 +96,7 @@ def status(me: Faculty = Depends(current_faculty)):
             "sandbox": sandbox_backend() if s.grading_enabled else None, "suggest_off": s.grading_suggest_off,
             # The "try it with a sample class" button exists only in the open
             # prototype; a real deployment uses the university's own roster.
-            "sample_class": s.auth_mode == "open"}
+            "sample_class": s.auth_mode == "demo"}
 
 
 # ---- grading scale (4.4) ----------------------------------------------------------
@@ -219,11 +219,11 @@ def sample_class(form_id: int, section_id: int, db: Session = Depends(get_db),
     """Fill an empty section with 30 invented students and their answers, so a
     teacher can see marking work without real student data.
 
-    Only in the open-access prototype: on a real deployment a section is filled
+    Only on the hosted prototype: on a real deployment a class is filled
     from the roster the university supplies.
     """
-    if get_settings().auth_mode != "open":
-        raise HTTPException(403, "The sample class is only available in the open prototype. "
+    if get_settings().auth_mode != "demo":
+        raise HTTPException(403, "The sample class is only on the hosted prototype. "
                                  "Upload your own roster and answers instead.")
     form, section = _form_section(db, me, form_id, section_id)
     if section.calibration:

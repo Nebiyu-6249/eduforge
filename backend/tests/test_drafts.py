@@ -390,7 +390,6 @@ def test_bloom_and_skills():
 
 
 def test_team_metrics(env, monkeypatch):
-    from app.config import get_settings
 
     client, _ = env
     cv = locked(client, STAT100)
@@ -402,10 +401,11 @@ def test_team_metrics(env, monkeypatch):
     client.patch(f"/api/drafts/{b['id']}", headers=A, json={"body": body})
     client.post(f"/api/drafts/{b['id']}/action", headers=A, json={"action": "approve"})
 
-    assert client.get("/api/team/metrics", headers=A).status_code == 403  # faculty don't see it
-    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
-    assert client.get("/api/me", headers=A).json()["is_team"] is True
-    m = client.get("/api/team/metrics", headers=A).json()
+    assert client.get("/api/team/metrics", headers=A).status_code == 403  # teachers don't see it
+    team = {**A, "X-Dev-Roles": "ProjectTeam"}
+    assert client.get("/api/me", headers=team).json()["is_team"] is True
+    assert client.get("/api/me", headers=A).json()["is_team"] is False
+    m = client.get("/api/team/metrics", headers=team).json()
     o = m["overall"]
     assert o["drafts"] == 2 and o["approved"] == 2 and o["approval_rate"] == 1.0
     g = m["by_group"][0]
@@ -479,7 +479,6 @@ def test_team_metrics_runs_a_fixed_number_of_queries(env, monkeypatch):
     from sqlalchemy import event
 
     from app import metrics
-    from app.config import get_settings
 
     client, Session = env
     cv = locked(client, STAT100)
@@ -487,7 +486,7 @@ def test_team_metrics_runs_a_fixed_number_of_queries(env, monkeypatch):
     made = gen(client, cv, count=6).json()["items"]
     for it in made:
         client.post(f"/api/drafts/{it['id']}/action", headers=A, json={"action": "approve"})
-    monkeypatch.setattr(get_settings(), "team_emails", [A["X-Dev-User"]])
+    team = {**A, "X-Dev-Roles": "ProjectTeam"}
 
     def count_queries(db):
         n = 0
@@ -508,7 +507,7 @@ def test_team_metrics_runs_a_fixed_number_of_queries(env, monkeypatch):
     # One for the items, one for every revision, one for every event: three.
     assert queries <= 4, f"metrics.compute ran {queries} queries; it should not grow with the data"
 
-    m = client.get("/api/team/metrics", headers=A).json()
+    m = client.get("/api/team/metrics", headers=team).json()
     assert m["overall"]["approved"] == 6
     # Untouched approved drafts count as unedited, not as unmeasurable.
     assert m["overall"]["light_edit_rate"] == 1.0 and m["overall"]["measured"] == 6

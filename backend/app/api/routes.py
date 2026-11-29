@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from app import jobs, storage, upload_scan
 from app.audit import record
-from app.auth import current_faculty
+from app.auth import Person, current_faculty, current_person, current_team
+from app.auth import roles as auth_roles
 from app.config import get_settings
 from app.db import get_db
 from app.extraction.pipeline import UnsupportedFile
@@ -109,9 +110,12 @@ def health():
 
 
 @router.get("/me", response_model=FacultyOut)
-def me(me: Faculty = Depends(current_faculty)):
-    team = {e.lower() for e in get_settings().team_emails}
-    return FacultyOut(id=me.id, email=me.email, name=me.name, is_team=me.email.lower() in team)
+def me(person: Person = Depends(current_person)):
+    """Who is acting. Roles come from the token, or from the seeded demo
+    account; never from a list of addresses in the configuration."""
+    who = person.faculty
+    return FacultyOut(id=who.id, email=who.email, name=who.name,
+                      is_team=auth_roles.sees_metrics(person.roles))
 
 
 @router.get("/rules")
@@ -135,7 +139,7 @@ async def upload_syllabus(file: UploadFile = File(...), anyway: bool = False, db
         raise HTTPException(413, f"File is larger than {get_settings().max_upload_mb} MB.")
     if not data:
         raise HTTPException(422, "Empty file.")
-    if get_settings().auth_mode == "open" and not anyway:
+    if get_settings().auth_mode == "demo" and not anyway:
         found = upload_scan.university_addresses(file.filename or "", data)
         if found:
             raise HTTPException(409, {"message": upload_scan.WARNING, "can_override": True,
@@ -419,13 +423,12 @@ def carry_over(cv_id: int, body: CarryOverRequest, db: Session = Depends(get_db)
 
 
 @router.get("/team/metrics")
-def team_metrics(db: Session = Depends(get_db), me: Faculty = Depends(current_faculty)):
-    """Plan 2.11: approval rate, edit size, rejection reasons, time to review —
-    per type, course and prompt version. Team only (TEAM_EMAILS)."""
+def team_metrics(db: Session = Depends(get_db), me: Faculty = Depends(current_team)):
+    """Plan 2.11: approval rate, edit size, rejection reasons, time to review -
+    per type, course and prompt version. The project team's role, from the
+    token; there is no list of addresses any more."""
     from app import metrics
 
-    if me.email.lower() not in {e.lower() for e in get_settings().team_emails}:
-        raise HTTPException(403, "The metrics dashboard is for the project team (TEAM_EMAILS).")
     return metrics.compute(db)
 
 

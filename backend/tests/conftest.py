@@ -10,10 +10,18 @@ from app import jobs
 from app.config import get_settings
 from app.db import Base, get_db, make_engine
 from app.llm.factory import set_provider_override
+
+# Settings are read when the app module is imported, so they are set first.
+get_settings().app_env = "development"
+get_settings().auth_mode = "dev"
+
 from app.main import create_app
 
+# The header sign-in is refused outside development, so the tests say which
+# world they are in before the app is built.
 FEATURE_DEFAULTS = {"grading_enabled": False, "grading_llm_approved": False, "identity_key": "", "lms_mode": "off",
-                    "auth_mode": "dev", "storage_backend": "fs", "notice": ""}
+                    "app_env": "development", "auth_mode": "dev", "demo_access_code": "",
+                    "demo_auto_user": "", "storage_backend": "fs", "notice": ""}
 
 
 def pytest_configure(config):
