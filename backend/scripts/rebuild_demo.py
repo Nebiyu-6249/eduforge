@@ -24,11 +24,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
 import urllib.error
 import urllib.request
+from http.cookiejar import CookieJar
 from typing import Any
 
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
@@ -103,13 +105,33 @@ demonstration.
 ]
 
 
+# A hosted demo sits behind a shared access code and asks who you are, so every
+# call has to carry the two cookies a browser would. Locally, with
+# AUTH_MODE=dev, there is neither, and sign_in quietly does nothing.
+_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+
+
 def call(base: str, method: str, path: str, body: Any = None) -> Any:
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(base.rstrip("/") + path, data=data, method=method,
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+    with _opener.open(req, timeout=TIMEOUT) as r:
         raw = r.read()
         return json.loads(raw) if raw else None
+
+
+def sign_in(base: str, code: str | None) -> None:
+    """Enter the access code, if there is one, and act as the demo teacher."""
+    state = call(base, "GET", "/api/auth/access")
+    if state.get("code_required"):
+        if not code:
+            raise SystemExit(
+                "This instance is behind an access code. Pass --access-code, or set "
+                "EDUFORGE_ACCESS_CODE. It is the DEMO_ACCESS_CODE set on the host, and it "
+                "is not in this repository.")
+        call(base, "POST", "/api/auth/access", {"code": code})
+    if state.get("mode") == "demo":
+        call(base, "POST", "/api/auth/demo-identity", {"role": "Faculty"})
 
 
 def post_file(base: str, path: str, field: str, filename: str, data: bytes, extra: dict | None = None) -> Any:
@@ -125,7 +147,7 @@ def post_file(base: str, path: str, field: str, filename: str, data: bytes, extr
     body += f"\r\n--{boundary}--\r\n".encode()
     req = urllib.request.Request(base.rstrip("/") + path, data=bytes(body), method="POST",
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+    with _opener.open(req, timeout=TIMEOUT) as r:
         raw = r.read()
         return json.loads(raw) if raw else None
 
@@ -283,7 +305,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", default=LIVE)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--access-code", default=os.environ.get("EDUFORGE_ACCESS_CODE"),
+                    help="The shared code in front of a hosted demo (or EDUFORGE_ACCESS_CODE).")
     args = ap.parse_args(argv)
+    sign_in(args.base, args.access_code)
 
     print(f"Rebuilding the demo on {args.base}\n")
     first: int | None = None

@@ -32,7 +32,7 @@ def test_the_hosted_demo_asks_for_a_role_rather_than_a_password(env, monkeypatch
 
     assert client.post("/api/auth/demo-identity", json={"role": "Faculty"}).json()["role"] == "Faculty"
     me = client.get("/api/me").json()
-    assert me["email"] == "demo.teacher@prototype.eduforge" and me["is_team"] is False
+    assert me["email"] == "demo.faculty@prototype.eduforge" and me["is_team"] is False
     assert client.get("/api/team/metrics").status_code == 403
 
     # Switching role needs no sign-out, and the new role is the one that counts.

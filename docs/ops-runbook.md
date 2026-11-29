@@ -116,6 +116,19 @@ gets worked around.
 **Do not push while a rebuild is running.** Render auto-deploys on every push
 to `main`, which restarts the service and stops whatever job is in flight.
 
+Both scripts have to get past the access code now, so give them the code the
+host is set to:
+
+```
+cd backend
+EDUFORGE_ACCESS_CODE=... uv run python -m scripts.rebuild_demo
+EDUFORGE_ACCESS_CODE=... uv run python -m scripts.audit_demo_data
+```
+
+They then act as the demo teacher, which is the account the demo belongs to.
+Against a local instance in `AUTH_MODE=dev` the code is not needed and both
+skip that step.
+
 ## Signing in
 
 All of it is in `backend/app/auth/`, behind one interface, so nothing else

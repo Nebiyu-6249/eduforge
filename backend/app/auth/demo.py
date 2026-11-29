@@ -25,7 +25,10 @@ COOKIE = "eduforge_identity"
 
 # One account per role, so the tool can be seen from every side.
 ACCOUNTS = [
-    {"role": roles.FACULTY, "email": "demo.teacher@prototype.eduforge", "name": "Demo Teacher"},
+    # The address the demo data belongs to. `scripts/seed_demo.py` and
+    # `scripts/rebuild_demo.py` have always written courses as this account, so
+    # a teacher who picks this role opens the demo rather than an empty tool.
+    {"role": roles.FACULTY, "email": "demo.faculty@prototype.eduforge", "name": "Demo Faculty"},
     {"role": roles.PROGRAM_COORDINATOR, "email": "demo.coordinator@prototype.eduforge",
      "name": "Demo Coordinator"},
     {"role": roles.PROJECT_TEAM, "email": "demo.team@prototype.eduforge", "name": "Demo Project Team"},

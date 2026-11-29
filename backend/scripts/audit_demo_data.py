@@ -26,10 +26,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import urllib.error
 import urllib.request
+from http.cookiejar import CookieJar
 from typing import Any
 
 LIVE = "https://eduforge-api-muqc.onrender.com"
@@ -59,10 +61,37 @@ def _try(base: str, path: str) -> list:
         return []
 
 
+# A hosted demo answers nothing until the shared code has been entered, and
+# shows a teacher only their own courses, so the audit signs in the same way a
+# visitor does. It still only reads.
+_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+
+
 def get(base: str, path: str) -> Any:
     req = urllib.request.Request(base.rstrip("/") + path, headers={"Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+    with _opener.open(req, timeout=TIMEOUT) as r:
         return json.loads(r.read() or "null")
+
+
+def _post(base: str, path: str, body: dict) -> None:
+    req = urllib.request.Request(base.rstrip("/") + path, data=json.dumps(body).encode(),
+                                 method="POST", headers={"Content-Type": "application/json"})
+    with _opener.open(req, timeout=TIMEOUT):
+        pass
+
+
+def sign_in(base: str, code: str | None) -> None:
+    """Get past the access code, and look as the teacher the demo belongs to."""
+    state = get(base, "/api/auth/access")
+    if state.get("code_required"):
+        if not code:
+            raise SystemExit(
+                "This instance is behind an access code. Pass --access-code, or set "
+                "EDUFORGE_ACCESS_CODE. It is the DEMO_ACCESS_CODE set on the host, and it "
+                "is not in this repository.")
+        _post(base, "/api/auth/access", {"code": code})
+    if state.get("mode") == "demo":
+        _post(base, "/api/auth/demo-identity", {"role": "Faculty"})
 
 
 def looks_real_address(text: str | None, real_domains: list[str]) -> str | None:
@@ -196,8 +225,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--real-domain", action="append", default=[],
                     help="a domain that belongs to real people (default: flag every non-sample domain)")
     ap.add_argument("--json", action="store_true", help="print the findings as JSON")
+    ap.add_argument("--access-code", default=os.environ.get("EDUFORGE_ACCESS_CODE"),
+                    help="The shared code in front of a hosted demo (or EDUFORGE_ACCESS_CODE).")
     args = ap.parse_args(argv)
 
+    sign_in(args.base, args.access_code)
     result = audit(args.base, [d.lower() for d in args.real_domain])
     if args.json:
         print(json.dumps(result, indent=2))
