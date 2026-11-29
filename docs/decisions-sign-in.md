@@ -50,6 +50,15 @@ whole claim. It is compared in fixed time, the endpoint that checks it is
 rate-limited per address, and the cookie it sets is signed so it cannot be
 forged. It is set on the host and never committed.
 
+The address is the left-most `X-Forwarded-For` entry, because behind the proxy
+the socket address is the host's own router: the same handful of internal
+addresses for every visitor. Keying the limit on that made it count the whole
+world as one person and scatter one person over several buckets, which is to
+say it did nothing; the hosted prototype took eleven wrong guesses without
+complaint until this was changed. The forwarded entry can be forged by whoever
+is calling, so the limit slows somebody guessing from a browser rather than
+somebody determined. The length of the code carries that weight.
+
 ## Roles
 
 Three, matching what the tool actually distinguishes: `Faculty`,

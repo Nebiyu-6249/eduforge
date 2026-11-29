@@ -94,6 +94,23 @@ def forget(client: str) -> None:
 
 
 def client_of(request: Request) -> str:
+    """Who is guessing, as well as we can tell.
+
+    Behind the proxy the socket address is the host's own router, which changes
+    between a handful of internal addresses and is the same for every visitor:
+    keying the limit on it both scatters one person's tries across buckets and
+    lumps everybody into the same ones. On the hosted prototype that made the
+    limit do nothing at all.
+
+    So the left-most ``X-Forwarded-For`` entry is used when there is one. It is
+    written by the proxy in front of us but can be forged by whoever is calling,
+    so this slows somebody guessing from a browser rather than somebody
+    determined. The length of the code is what carries that weight.
+    """
+    forwarded = request.headers.get("x-forwarded-for", "")
+    first = forwarded.split(",")[0].strip()
+    if first:
+        return first
     return request.client.host if request.client else "unknown"
 
 

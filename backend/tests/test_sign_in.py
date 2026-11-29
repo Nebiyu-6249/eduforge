@@ -168,6 +168,39 @@ def test_guessing_is_slowed_down(gated):
     assert client.post("/api/auth/access", json={"code": CODE}).status_code == 200
 
 
+def test_one_persons_guesses_do_not_use_up_anothers(gated):
+    """Behind the proxy every request arrives from the host's own router, so a
+    limit keyed on the socket address counts the whole world as one visitor and
+    scatters one visitor over several buckets. The forwarded address is used
+    instead."""
+    client = gated
+    them = {"X-Forwarded-For": "203.0.113.9"}
+    for _ in range(access.MAX_TRIES + 2):
+        client.post("/api/auth/access", json={"code": "guess"}, headers=them)
+    assert client.post("/api/auth/access", json={"code": CODE},
+                       headers=them).status_code == 429
+
+    # Somebody else, on the same router, is unaffected.
+    us = {"X-Forwarded-For": "198.51.100.4"}
+    assert client.post("/api/auth/access", json={"code": CODE}, headers=us).status_code == 200
+    access.forget("203.0.113.9")
+    access.forget("198.51.100.4")
+
+
+def test_the_proxys_own_chain_is_read_from_the_left(gated):
+    """Each hop appends, so the browser's address is the first entry."""
+    client = gated
+    chain = {"X-Forwarded-For": "203.0.113.50, 70.0.0.1, 10.0.0.9"}
+    for _ in range(access.MAX_TRIES + 2):
+        client.post("/api/auth/access", json={"code": "guess"}, headers=chain)
+    assert client.post("/api/auth/access", json={"code": CODE},
+                       headers=chain).status_code == 429
+    assert client.post("/api/auth/access", json={"code": CODE},
+                       headers={"X-Forwarded-For": "70.0.0.1"}).status_code == 200
+    access.forget("203.0.113.50")
+    access.forget("70.0.0.1")
+
+
 def test_the_code_is_compared_in_fixed_time():
     """A prefix of the right code must not get further than any other guess."""
     source = inspect.getsource(access.check)
