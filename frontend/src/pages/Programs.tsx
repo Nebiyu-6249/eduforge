@@ -500,7 +500,7 @@ export function QaApp({ name, onSignOut }: { name: string; onSignOut: () => void
   return (
     <>
       <header className="topbar">
-        <span className="brand">EduForge<small>QA / accreditation (read-only)</small></span>
+        <span className="brand">EduForge<small>Program coordinator (read-only)</small></span>
         <span className="spacer" />
         <span className="who">{name}</span>
         <button onClick={onSignOut}>Sign out</button>
