@@ -129,7 +129,7 @@ and the answers as CSV.
 | Database | Render Postgres 16 `eduforge-db` (free) | **The free database expires on 7 Dec 2026.** Upgrade it in Render before then to keep the data |
 
 Prototype settings on Render:
-- `AUTH_MODE=open`: no sign-in; everyone shares the "Demo Faculty" account. Switch to `sso` when the university plugs in its sign-in (H.1).
+- `AUTH_MODE=demo`: a shared access code in front of the site, then a visitor picks one of three roles. No password, invented data, and every permission still enforced in the API. Switch to `entra` once IT issues the app registration ([`docs/entra-registration.md`](docs/entra-registration.md)).
 - `STORAGE_BACKEND=db`: uploads live in Postgres, because the free disk is wiped on restart.
 - Grading Assist is on, with rubric suggestions through Gemini, and the Blackboard connection runs in mock mode. A banner asks users for sample syllabi and made-up student data only.
 
@@ -154,6 +154,9 @@ Redeploying:
 ```bash
 # backend: SQLite by default
 cd backend
+printf "APP_ENV=development
+AUTH_MODE=dev
+" >> .env   # once; .env is git-ignored
 uv sync
 uv run alembic upgrade head
 uv run uvicorn app.main:app --reload --port 8000
@@ -164,7 +167,13 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-Sign in with any email. Dev mode trusts the `X-Dev-User` header.
+The dev server proxies `/api` to `http://127.0.0.1:8000`, so the browser sees one
+origin and the app needs no `VITE_API_URL` (`VITE_DEV_API` points the proxy
+somewhere else). Vercel does the same in production.
+
+Sign in with any email: `AUTH_MODE=dev` trusts the `X-Dev-User` header, and `X-Dev-Roles` picks a
+role to try (`Faculty`, `ProgramCoordinator`, `ProjectTeam`). It is refused unless
+`APP_ENV=development`, so a hosted instance can never fall back to it.
 
 **Docker:** `docker compose up --build` gives Postgres+pgvector, the API and the UI.
 
